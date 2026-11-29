@@ -182,8 +182,11 @@ static int read_http_message(int fd, dynbuf_t *out, int is_request, size_t *hdr_
                 return -1;
             }
             if (buf_append(out, tmp, (size_t)r) < 0) return -1;
-            if (is_chunked && out->len >= hdr_end + 5 &&
-                strstr(out->buf + hdr_end, "\r\n0\r\n\r\n")) {
+            if (is_chunked &&
+                ((out->len >= hdr_end + 5 &&
+                  memcmp(out->buf + hdr_end, "0\r\n\r\n", 5) == 0) ||
+                 (out->len >= hdr_end + 7 &&
+                  strstr(out->buf + hdr_end, "\r\n0\r\n\r\n") != NULL))) {
                 break;
             }
         }
@@ -226,6 +229,7 @@ static int recover_mq_player(void) {
     time_t now = time(NULL);
     if (now - g_last_recover >= RECOVER_COOLDOWN_S && is_dlna_mode()) {
         g_last_recover = now;
+        unsetenv("LD_PRELOAD");
         system("killall -9 mq_player >/dev/null 2>&1 || true");
     }
     /* Wait up to 8s for mq_ui watchdog to respawn mq_player + bind 49594 */
@@ -564,6 +568,8 @@ static void *client_thread(void *arg) {
 
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
+    setsid();
+    for (int f = 3; f < 256; f++) close(f);
 
     int lfd = socket(AF_INET, SOCK_STREAM, 0);
     if (lfd < 0) return 1;

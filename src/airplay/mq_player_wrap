@@ -3,12 +3,12 @@
 # - libnoavahi.so disables embedded shairport mDNS registration
 # - libdlnafix.so shifts mq_player's UPnP bind (49494 -> 127.0.0.1:49594)
 #   so dlna_proxy can guard :49494 against BubbleUPnP freeze scenarios
+if [ -x /usr/data/bin/dlna_proxy ] && ! pidof dlna_proxy >/dev/null 2>&1; then
+    /usr/data/bin/dlna_proxy </dev/null >/dev/null 2>&1 &
+fi
 _PRELOAD="/usr/data/fiio/lib/libnoavahi.so"
 if [ -f /usr/data/fiio/lib/libdlnafix.so ]; then
     _PRELOAD="${_PRELOAD}:/usr/data/fiio/lib/libdlnafix.so"
 fi
 export LD_PRELOAD="$_PRELOAD"
-if [ -x /usr/data/bin/dlna_proxy ] && ! pidof dlna_proxy >/dev/null 2>&1; then
-    /usr/data/bin/dlna_proxy </dev/null >/dev/null 2>&1 &
-fi
 exec /usr/data/fiio/player/mq_player "$@"

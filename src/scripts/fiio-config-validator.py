@@ -5,7 +5,7 @@
 import json, sys, os
 
 SCHEMA = {
-    "out_dev": {"type": "enum", "values": ["usb", "hdmi", "spdif", "both"], "default": "usb"},
+    "out_dev": {"type": "enum", "values": ["usb", "hdmi", "spdif", "coax", "opt", "internal", "both"], "default": "usb"},
     "usb_tweak": {"type": "enum", "values": ["tweak1", "tweak2", "tweak3", "none"], "default": "tweak3"},
     "usb_latency": {"type": "enum", "values": ["ultra_low", "low", "balanced", "audiophile_deep"], "default": "audiophile_deep"},
     "dac_power_lock": {"type": "bool", "default": True},
@@ -19,7 +19,7 @@ SCHEMA = {
     "sox_quality": {"type": "enum", "values": ["high", "very_high"], "default": "very_high"},
     "sox_phase": {"type": "enum", "values": ["linear", "intermediate", "minimum"], "default": "linear"},
     "sox_dither": {"type": "enum", "values": ["none", "shaped", "triangular"], "default": "none"},
-    "ram_cache": {"type": "enum", "values": ["4mb", "8mb", "16mb", "64mb", "256mb", "512mb"], "default": "4mb"},
+    "ram_cache": {"type": "enum", "values": ["2mb", "4mb", "8mb", "16mb", "64mb", "256mb", "512mb"], "default": "4mb"},
     "gapless": {"type": "bool", "default": True},
     "buffer_fill": {"type": "int", "min": 0, "max": 100, "default": 50},
     "hdmi_mode": {"type": "enum", "values": ["pure_audio", "standard", "off"], "default": "pure_audio"},

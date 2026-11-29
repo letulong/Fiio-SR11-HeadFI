@@ -2,16 +2,16 @@
 ## 飞傲 FiiO SR11 ZenStream 深度定制固件 V700 (2026年11月)
 
 <p align="center">
- <a href="WALKTHROUGH.md">Tiếng Việt</a> •
- <a href="WALKTHROUGH_EN.md">English</a> •
- <a href="WALKTHROUGH_ZH.md"><b>简体中文</b></a>
+  <a href="WALKTHROUGH.md"> Tiếng Việt</a> •
+  <a href="WALKTHROUGH_EN.md"> English</a> •
+  <a href="WALKTHROUGH_ZH.md"><b> 简体中文</b></a>
 </p>
 
 
 ### V700 状态 (2026年11月) — 快速参考
 
-- **构建:** V700 (2026-11-29, `build_v700_ota.py`, 基于官方 v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `5009d84b09ea7a1be7c1b5a5645d619e`, SHA-256 `830bf7a52c0e7c564f52a4defaa8c330a3c643ef518d47062ee738119a369a41`)。NAA 黄金版本: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`（8MB 环形缓冲, aplay 缓冲 100ms/20ms, pacing 默认关闭）。
-- **纯数字转盘与流媒体 / 本地 U 盘直放 (旋钮 ↔ 网页双向同步):** FiiO SR11 纯粹作为源码直通数字转盘向外部 DAC 输出数字信号 (USB Audio / 同轴 / 光纤单路输出)。低延迟本地 U 盘播放器 (`fiio-local-player.sh`, 基于 `ffmpeg` + `aplay -B 80000` `pcm_s32le`, 原子锁与代数防冲突保护, 按需分页加载与 `ffmpeg` 封面缓存, 修复 `song.db` 悬空软链接导致开机卡 FIIO 图标问题与 exFAT 自动挂载重试) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, 纯净单名称 **"FIIO SR11 AirPlay"** 端口 `5050`, 借助 `libnoavahi.so` `NAN2008+FP64A`) · 蓝牙 5.0 接收 · DLNA/UPnP 防卡死代理 (`libdlnafix.so` + `/usr/data/bin/dlna_proxy` 修复 BubbleUPnP 整张专辑连续切换/暂停切歌死锁) · LMS/Squeezelite (需手动拷贝二进制)。
+- **构建:** V700 (2026-11-29, `build_v700_ota.py`, 基于官方 v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `33aefc8cbe17c1a05d9176d72f84b45d`, SHA-256 `5ec4a2663970a2c7412a2533b2d457d080a1e2d54088286662822bdafc09d7b4`)。NAA 黄金版本: `tools/naa-sr11d-golden`, md5 `2e964d649531adfef7541ef2c431c182`（8MB 环形缓冲, aplay 缓冲 100ms/20ms, pacing 默认关闭）。
+- **纯数字转盘与流媒体 / 本地 U 盘直放 (旋钮 ↔ 网页双向同步):** FiiO SR11 纯粹作为源码直通数字转盘向外部 DAC 输出数字信号 (USB Audio / 同轴 / 光纤单路输出)。低延迟本地 U 盘播放器 (`fiio-local-player.sh`, 基于 `ffmpeg` + `aplay -B 80000` `pcm_s32le`, 原子锁与代数防冲突保护, 按需分页加载与 `ffmpeg` 封面缓存, 修复 `song.db` 悬空软链接导致开机卡 FIIO 图标问题与 exFAT 自动挂载重试) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, 纯净单名称 **"FIIO SR11 AirPlay"** 端口 `5050`, 借助 `libnoavahi.so` `NAN2008+FP64A`) · 蓝牙 5.0 接收 · DLNA/UPnP 防卡死代理 (`libdlnafix.so` + `/usr/data/bin/dlna_proxy` 修复 BubbleUPnP 整张专辑连续切换/暂停切歌死锁) · 内置 `squeezelite 2.0.0-1613` 静态版 (LMS)。
 - **原生 DSD:** HQPlayer Direct SDM 通过 `DSD_U32_BE` 播放 (ALSA 字率 = DSD 速率 / 32); DoP 保持 PCM 路径。设备不支持 DSD 时会明确拒绝, 不会虚假返回 start OK。
 - **安全:** telnet/FTP 默认关闭 (通过 `enable_debug` 标志文件开启)。Web API 在可信局域网内保持无认证设计。
 - **诊断:** 模式切换后 UI 轮询引擎真实状态最长 8 秒, 引擎启动失败会明确报错; `naa-status.json` 新增 `output_device` 字段显示真实 ALSA 路由。
@@ -32,7 +32,7 @@
 
 ### 第二部分：V700 定制固件升级步骤 (仅限 U 盘单文件升级 — 最安全方案)
 
-> **重要提示：** 请**勿**尝试通过网页 UI 升级固件。普通用户请**务必使用 U 盘单文件方式**，由飞傲原厂引导程序自动完成双重校验后刷写。
+> [!] **重要提示：** 请**勿**尝试通过网页 UI 升级固件。普通用户请**务必使用 U 盘单文件方式**，由飞傲原厂引导程序自动完成双重校验后刷写。
 
 1. 下载单个安装包：**`SR11_update_v700.zip`**（或将 `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` 重命名为 `SR11_update_v700.zip`）。
 2. 将 U 盘格式化为 **FAT32** 或 **exFAT**，把 `.zip` 压缩包直接复制到 **U 盘根目录**（**切勿解压**）。
@@ -40,7 +40,7 @@
 4. 前面板屏幕出现 `v700` 更新提示后，旋转/按压旋钮确认 **Yes**。
 5. 保持稳定供电，耐心等待约 **2 分钟**（切勿断电或拔出 U 盘），机器将自动重启进入 ZenStream V700。
 6. 拔出 U 盘，浏览器访问 **`http://sr11.local`**（或屏幕显示的 IP 地址）即可使用。
- - **回滚官方固件：** 将飞傲官方固件 zip（如 `SR11_update_v630.zip` / `v640`）放入 U 盘根目录按同样方法刷入即可。
+   - **回滚官方固件：** 将飞傲官方固件 zip（如 `SR11_update_v630.zip` / `v640`）放入 U 盘根目录按同样方法刷入即可。
 
 ---
 
@@ -51,18 +51,18 @@
 #### 1. 搭配外接 USB DAC (飞傲、iFi、拓品 Topping、Chord、双木三林 SMSL 等)
 1. 将解码器接入机身背部 USB-A 接口。
 2. 在 Web 控制台进入 **音频输出设置 (Audio Output Settings)**：
- - 输出设备：选择 `USB Audio DAC`。
- - DSD 模式：选择 `DoP (DSD-over-PCM)` 或 `Native DSD 源码直通`。
- - 音量模式：选择 `Bit-Perfect 源码直通 (100% Unity Gain)`。
+   - 输出设备：选择 `USB Audio DAC`。
+   - DSD 模式：选择 `DoP (DSD-over-PCM)` 或 `Native DSD 源码直通`。
+   - 音量模式：选择 `Bit-Perfect 源码直通 (100% Unity Gain)`。
 3. 前面板点阵屏将即时显示：
- `[USB] PCM 192k BP` 或 `[USB] DSD128 BP`。
+   `[USB]  PCM 192k  BP` 或 `[USB]  DSD128  BP`。
 
 #### 2. 使用同轴 (Coaxial RCA) 或光纤 (Optical Toslink) 输出
 1. 将 75 欧姆同轴线或光纤线接入功放或解码器。
 2. 在 Web 控制台选择：
- - `Coaxial RCA (S/PDIF)` 或 `Optical Toslink`。
+   - `Coaxial RCA (S/PDIF)` 或 `Optical Toslink`。
 3. 前面板点阵屏即刻同步为：
- `[COAX] PCM 192k BP` 或 `[OPT] PCM 96k BP`。
+   `[COAX]  PCM 192k  BP` 或 `[OPT]  PCM 96k  BP`。
 
 ---
 
@@ -100,14 +100,14 @@ FiiO SR11 ZenStream 整合了全方位的无线与本地流媒体协议：
 ### 第六部分：常见问题排查与应急指引
 
 1. **外接 USB DAC 无声音输出：**
- - 检查 DAC 电源是否开启并切换至 USB 输入模式。
- - 在 Web 界面打开 **信号路径检查器 (Signal Path Inspector)**：确认 ALSA 状态是否点亮紫色五角星 `PURPLE STAR • LOSSLESS BIT-PERFECT VERIFIED`。
+   - 检查 DAC 电源是否开启并切换至 USB 输入模式。
+   - 在 Web 界面打开 **信号路径检查器 (Signal Path Inspector)**：确认 ALSA 状态是否点亮紫色五角星 `PURPLE STAR • LOSSLESS BIT-PERFECT VERIFIED`。
 2. **前面板 LCD 点阵屏未及时刷新：**
- - 终端执行同步命令：`fiio-sr11-display.sh sync`。
+   - 终端执行同步命令：`fiio-sr11-display.sh sync`。
 3. **应急热点自动救援模式 (更换网络环境或带出户外)：**
- - 若 SR11 开机后 20 秒内无法连接已保存的 Wi-Fi，系统将自动开启应急配置热点：
- - **热点名称 (SSID)：** `FiiO-SR11-Setup`
- - **屏幕显示：** `SETUP / 10.0.0.10`
- - 用手机连接此热点，浏览器访问 `http://10.0.0.10`，即可扫描并连入新的家庭 Wi-Fi。
+   - 若 SR11 开机后 20 秒内无法连接已保存的 Wi-Fi，系统将自动开启应急配置热点：
+     - **热点名称 (SSID)：** `FiiO-SR11-Setup`
+     - **屏幕显示：** `SETUP / 10.0.0.10`
+     - 用手机连接此热点，浏览器访问 `http://10.0.0.10`，即可扫描并连入新的家庭 Wi-Fi。
 4. **恢复出厂设置：**
- - 浏览器直接访问 `/cgi-bin/api.cgi?action=restore_config` 或在控制台“设置”选项卡点击 **恢复默认设置**。
+   - 浏览器直接访问 `/cgi-bin/api.cgi?action=restore_config` 或在控制台“设置”选项卡点击 **恢复默认设置**。

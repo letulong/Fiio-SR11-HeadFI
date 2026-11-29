@@ -23,6 +23,10 @@ fi
 HOTSPOT_SSID="FiiO-SR11-Setup"
 HOTSPOT_IP="10.0.0.10"
 HOTSPOT_NETMASK="255.255.255.0"
+
+if ! command -v stat >/dev/null 2>&1 && [ -x /bin/busybox-mod ]; then
+    stat() { /bin/busybox-mod stat "$@"; }
+fi
 HOTSPOT_SUBNET="10.0.0.0/24"
 DHCP_START="10.0.0.50"
 DHCP_END="10.0.0.100"
@@ -803,6 +807,12 @@ watchdog_cycle() {
         fi
     fi
 
+    # 6b2. DLNA SetAVTransportURI proxy self-heal (BubbleUPnP play-over-play fix)
+    if [ -x /usr/data/bin/dlna_proxy ] && ! pidof dlna_proxy >/dev/null 2>&1; then
+        (unset LD_PRELOAD; /usr/data/bin/dlna_proxy >/dev/null 2>&1 &)
+        log_msg "Self-heal: dlna_proxy started"
+    fi
+
     # 6c. Modern AirPlay receiver self-heal (shairport-sync 4.3.4 mipsel SF,
     #     AirPlay 2 — swapped 2026-11-12): the old 3.3.9 hard-float build dies
     #     in printf_core/frexpl on %f varargs (3rd MIPS soft-float-law strike)
@@ -890,6 +900,9 @@ watchdog_cycle() {
         fi
     fi
 
+
+    # Ethernet DHCP self-heal: mq_ui/mq_player invoke ifconfig eth1 down + killall udhcpc
+    ensure_eth_dhcp
 
     # Self-heal the custom LCD daemon so the NAA/SETUP badges never disappear
     if [ -x /usr/data/bin/zs_displayd ] && ! pidof zs_displayd >/dev/null 2>&1; then
@@ -1084,14 +1097,23 @@ sync_knob_mode() {
 
     _km_target=""
     case "$_km_db_wm" in
-        11|8) _km_target="naa" ;;
-        6)    _km_target="roon" ;;
-        5)    _km_target="airplay" ;;
-        9)    _km_target="squeezelite" ;;
-        4)    _km_target="dlna" ;;
-        2)    _km_target="bt" ;;
-        1)    _km_target="local" ;;
-        *)    return 0 ;;
+        11) _km_target="naa" ;;
+        8)
+            "$_km_sql" "$_km_db" "UPDATE SYSCONFIG SET WORK_MODE = 11 WHERE ID = 1;" 2>/dev/null || true
+            _km_db_wm="11"
+            _km_target="naa"
+            ;;
+        9)
+            "$_km_sql" "$_km_db" "UPDATE SYSCONFIG SET WORK_MODE = 11 WHERE ID = 1;" 2>/dev/null || true
+            _km_db_wm="11"
+            _km_target="squeezelite"
+            ;;
+        6)  _km_target="roon" ;;
+        5)  _km_target="airplay" ;;
+        4)  _km_target="dlna" ;;
+        2)  _km_target="bt" ;;
+        1)  _km_target="local" ;;
+        *)  return 0 ;;
     esac
 
     _km_ap_active=0
@@ -1126,7 +1148,12 @@ sync_knob_mode() {
         _km_should_apply=1
     else
         # Drift guard on steady DB_WM
-        if [ "$_km_target" = "naa" ] && [ "$_km_cur_am" = "naa" ] && ! pidof naa-sr11d >/dev/null 2>&1; then
+        if [ "$_km_target" = "naa" ] && [ "$_km_cur_am" = "squeezelite" ]; then
+            if ! pidof squeezelite >/dev/null 2>&1 && [ -n "$_km_sq" ]; then
+                log_msg "Drift guard: restarting squeezelite daemon (audio_mode=squeezelite)"
+                "$_km_sq" start >/dev/null 2>&1 || true
+            fi
+        elif [ "$_km_target" = "naa" ] && [ "$_km_cur_am" = "naa" ] && ! pidof naa-sr11d >/dev/null 2>&1; then
             _km_should_apply=1
         elif [ "$_km_target" != "naa" ] && pidof naa-sr11d >/dev/null 2>&1; then
             if ! netstat -tn 2>/dev/null | grep -q ":43210[[:space:]].*ESTABLISHED"; then
@@ -1163,6 +1190,8 @@ sync_knob_mode() {
         fi
         if [ "$_km_target" != "squeezelite" ] && [ -n "$_km_sq" ] && pidof squeezelite >/dev/null 2>&1; then
             "$_km_sq" stop >/dev/null 2>&1 || true
+        elif [ "$_km_target" = "squeezelite" ] && [ -n "$_km_sq" ] && ! pidof squeezelite >/dev/null 2>&1; then
+            "$_km_sq" start >/dev/null 2>&1 || true
         fi
         if [ "$_km_target" != "local" ]; then
             for _lp in /usr/local/bin/fiio-local-player.sh /usr/data/fiio/scripts/fiio-local-player.sh; do
@@ -1399,17 +1428,24 @@ init_zenstream_system() {
         /usr/sbin/avahi-daemon -D 2>/dev/null || true
     fi
 
-    # 2. Overlay Runtime Scripts if present in /usr/data/fiio/scripts
-    #    (2026-11-15 audit: arbiter/backends/dac-detect added — they were
-    #    missing from this list, so live updates never reached /usr/local/bin)
+    # 2. Overlay ALL runtime scripts present in /usr/data/fiio/scripts
     mkdir -p /usr/local/bin 2>/dev/null
-    for script in fiio-usb-mount.sh fiio-music-indexer.sh fiio-music-indexer.py fiio-apply-config.sh fiio-platform.sh fiio-config-validator.py fiio-sr11-display.sh fiio-wifi-watchdog.sh wifi-scan.sh fiio-system-tune.sh fiio-migrate-legacy.sh fiio-audio-arbiter.sh fiio-naa-backend.sh fiio-squeezelite-backend.sh fiio-local-player.sh fiio-dac-detect.sh airplay-detect-dac.sh; do
-        if [ -f "/usr/data/fiio/scripts/$script" ]; then
-            [ ! -e "/usr/local/bin/$script" ] && touch "/usr/local/bin/$script" 2>/dev/null && chmod 755 "/usr/local/bin/$script" 2>/dev/null
-            if ! grep -F -qs "/usr/data/fiio/scripts/$script" /proc/mounts 2>/dev/null; then
-                umount "/usr/local/bin/$script" 2>/dev/null || true
-                mount -o bind "/usr/data/fiio/scripts/$script" "/usr/local/bin/$script" 2>/dev/null || true
+    for _src_script in /usr/data/fiio/scripts/*; do
+        [ -f "$_src_script" ] || continue
+        script=$(basename "$_src_script")
+        case "$script" in
+            ._*) continue ;;
+        esac
+        [ ! -e "/usr/local/bin/$script" ] && touch "/usr/local/bin/$script" 2>/dev/null && chmod 755 "/usr/local/bin/$script" 2>/dev/null
+        [ -e "/usr/local/bin/$script" ] || continue
+        if grep -q " /usr/local/bin/$script " /proc/mounts 2>/dev/null; then
+            if ! cmp -s "$_src_script" "/usr/local/bin/$script" 2>/dev/null; then
+                umount -l "/usr/local/bin/$script" 2>/dev/null || true
+                mount -o bind "$_src_script" "/usr/local/bin/$script" 2>/dev/null || true
             fi
+        else
+            umount -l "/usr/local/bin/$script" 2>/dev/null || true
+            mount -o bind "$_src_script" "/usr/local/bin/$script" 2>/dev/null || true
         fi
     done
 
@@ -1534,6 +1570,21 @@ init_zenstream_system() {
         fi
         rmdir "$_RESTORE_LOCK" 2>/dev/null || true
     fi
+}
+
+ensure_eth_dhcp() {
+    for _eif in eth1 eth0; do
+        [ -r "/sys/class/net/$_eif/carrier" ] || continue
+        [ "$(cat "/sys/class/net/$_eif/carrier" 2>/dev/null)" = "1" ] || continue
+        _e_ip=$(ifconfig "$_eif" 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p' | head -n1)
+        if [ -z "$_e_ip" ]; then
+            ifconfig "$_eif" up 2>/dev/null || true
+            if ! ps 2>/dev/null | grep -v grep | grep -q "udhcpc.*$_eif"; then
+                udhcpc -i "$_eif" -x hostname:FIIO_SR11 -b -t 6 -T 2 >/dev/null 2>&1 &
+                log_msg "Self-heal: restored DHCP on Ethernet interface $_eif"
+            fi
+        fi
+    done
 }
 
 watchdog_daemon() {

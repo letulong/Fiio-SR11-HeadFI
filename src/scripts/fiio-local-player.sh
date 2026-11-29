@@ -190,8 +190,18 @@ resolve_alsa_pair() {
         _v=$("$SQLITE_BIN" "$SYSCONFIG_DB" 'SELECT OUT_DEV FROM SYSCONFIG WHERE ID = 1;' 2>/dev/null | tr -dc '0-9')
         [ -n "$_v" ] && _out_id="$_v"
     fi
-    if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ]; then
-        echo "plughw:0,0|plughw:0,0|$_out_id"
+    _lp_cfg="${CONFIG_FILE:-}"
+    [ -z "$_lp_cfg" ] && [ -s /usr/data/fiio/config/fiio_config.json ] && _lp_cfg="/usr/data/fiio/config/fiio_config.json"
+    [ -z "$_lp_cfg" ] && _lp_cfg="/etc/fiio_config.json"
+    if [ -r "$_lp_cfg" ]; then
+        _cfg_out=$(grep -o '"out_dev"[[:space:]]*:[[:space:]]*"[^"]*"' "$_lp_cfg" 2>/dev/null | head -n1 | cut -d'"' -f4)
+        case "$_cfg_out" in
+            coax|opt|spdif) _out_id="4" ;;
+            usb) _out_id="3" ;;
+        esac
+    fi
+    if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ] || [ "$_out_id" = "4" ]; then
+        echo "hw:0,4|plughw:0,4|$_out_id"
         return 0
     fi
     _card_id=""
@@ -213,7 +223,7 @@ resolve_alsa_pair() {
         _c=$(awk '/^ *[1-9][0-9]* \[/{print $1; exit}' /proc/asound/cards 2>/dev/null)
         [ -n "$_c" ] && { echo "hw:${_c},0|plughw:${_c},0|3"; return 0; }
     fi
-    echo "plughw:0,0|plughw:0,0|$_out_id"
+    echo "hw:0,4|plughw:0,4|$_out_id"
 }
 
 play_single_track() {
@@ -227,17 +237,32 @@ play_single_track() {
     _plug_dev=$(printf '%s' "$_pair" | cut -d'|' -f2)
     _out_id=$(printf '%s' "$_pair" | cut -d'|' -f3)
 
+    _pcm_codec="pcm_s32le"
+    _alsa_buf_us="80000"
+    if [ -n "$_lp_cfg" ] && [ -r "$_lp_cfg" ]; then
+        _rcfg=$(grep -o '"ram_cache"[[:space:]]*:[[:space:]]*"[^"]*"' "$_lp_cfg" 2>/dev/null | head -n1 | cut -d'"' -f4)
+        case "$_rcfg" in
+            8mb) _alsa_buf_us="160000" ;;
+            2mb) _alsa_buf_us="40000" ;;
+        esac
+    fi
+    if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ] || [ "$_out_id" = "4" ]; then
+        # FiiO SR11 S/PDIF TX (hw:0,4) hardware accepts 16/24-bit max (rejects S32_LE)
+        _pcm_codec="pcm_s24le"
+        command -v amixer >/dev/null 2>&1 && amixer -c 0 cset numid=19 13 >/dev/null 2>&1 || true
+    fi
+
     _ar_opt=""
     case "$_track" in
         *.dsf|*.DSF|*.dff|*.DFF|*.iso|*.ISO)
-            if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ]; then
+            if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ] || [ "$_out_id" = "4" ]; then
                 _ar_opt="-ar 176400"
             else
                 _hw_dev="$_plug_dev"
             fi
             ;;
         *)
-            if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ]; then
+            if [ "$_out_id" = "1" ] || [ "$_out_id" = "2" ] || [ "$_out_id" = "4" ]; then
                 # Ingenic S/PDIF tops out at 192kHz
                 _sr=""
                 if [ -f "${DB_PATH:-/usr/data/fiio/db/song.db}" ] && command -v "$SQLITE_BIN" >/dev/null 2>&1; then
@@ -259,15 +284,17 @@ play_single_track() {
         _ff_ss=""
         [ "$_seek" -gt 0 ] 2>/dev/null && _ff_ss="-ss $_seek"
 
-        # Fast-open bit-perfect transport pipeline (-analyzeduration 0 -probesize 512k + 80ms ALSA DMA buffer)
+        # Fast-open bit-perfect transport pipeline (-analyzeduration 0 -probesize 512k + ALSA DMA buffer)
         # shellcheck disable=SC2086
-        "$FFMPEG_BIN" -v error -nostdin -analyzeduration 0 -probesize 512k $_ff_ss -vn -i "$_track" $_ar_opt -f wav -c:a pcm_s32le -y "$_fifo" </dev/null >/dev/null 2>>"$LOG_FILE" &
+        "$FFMPEG_BIN" -v error -nostdin -analyzeduration 0 -probesize 512k $_ff_ss -vn -i "$_track" $_ar_opt -f wav -c:a "$_pcm_codec" -y "$_fifo" </dev/null >/dev/null 2>>"$LOG_FILE" &
         _fpid=$!
         echo "$_fpid" > "$FFMPEG_PID_FILE"
 
-        _ap_cmd="$APLAY_BIN -D $_dev -B 80000 -q $_fifo"
+        _ap_cmd="$APLAY_BIN -D $_dev -B $_alsa_buf_us -q $_fifo"
         if command -v taskset >/dev/null 2>&1; then
             _ap_cmd="taskset -c 1 $_ap_cmd"
+        elif [ -x /bin/busybox-mod ] && /bin/busybox-mod taskset 2 true >/dev/null 2>&1; then
+            _ap_cmd="/bin/busybox-mod taskset 2 $_ap_cmd"
         fi
         # shellcheck disable=SC2086
         $_ap_cmd </dev/null >>"$LOG_FILE" 2>&1 &

@@ -149,8 +149,62 @@ static int parse_json_int(const char *json, const char *key, int default_val) {
     return atoi(p);
 }
 
+static int has_hw_spdif_tx(void) {
+    return access("/dev/snd/pcmC0D4p", F_OK) == 0;
+}
+
+static int read_fiio_config_value(const char *key, char *out, size_t max_len) {
+    if (!key || !out || max_len == 0) return 0;
+    const char *cfg = getenv("ZS_CONFIG_FILE");
+    FILE *f = NULL;
+    if (cfg && *cfg) {
+        f = fopen(cfg, "r");
+    } else if (getenv("ASOUND_CARDS_PATH") == NULL) {
+        f = fopen("/usr/data/fiio/config/fiio_config.json", "r");
+        if (!f) f = fopen("/etc/fiio_config.json", "r");
+    }
+    if (!f) return 0;
+    char buf[4096];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    return parse_json_string(buf, key, out, max_len);
+}
+
+static int is_spdif_output_selected(void) {
+    char out_val[32] = {0};
+    if (read_fiio_config_value("out_dev", out_val, sizeof(out_val))) {
+        if (strcmp(out_val, "coax") == 0 || strcmp(out_val, "opt") == 0 ||
+            strcmp(out_val, "spdif") == 0 || strcmp(out_val, "internal") == 0 ||
+            strcmp(out_val, "hdmi") == 0)
+            return 1;
+        if (strcmp(out_val, "usb") == 0)
+            return 0;
+    }
+    const char *env_out = getenv("ZS_OUT_DEV");
+    if (env_out && *env_out) {
+        if (strcmp(env_out, "coax") == 0 || strcmp(env_out, "opt") == 0 ||
+            strcmp(env_out, "spdif") == 0 || strcmp(env_out, "internal") == 0)
+            return 1;
+        if (strcmp(env_out, "usb") == 0)
+            return 0;
+    }
+    return 0;
+}
+
+static int dsd_mode_disables_native(void) {
+    char dsd_val[32] = {0};
+    const char *mode_s = NULL;
+    if (read_fiio_config_value("dsd_mode", dsd_val, sizeof(dsd_val))) {
+        mode_s = dsd_val;
+    } else {
+        mode_s = getenv("ZS_DSD_MODE");
+    }
+    if (!mode_s || !*mode_s) return 0;
+    return (strcmp(mode_s, "dop") == 0 || strcmp(mode_s, "d2p") == 0 || strcmp(mode_s, "pcm") == 0);
+}
+
 static void probe_alsa_pcm_device(int card_idx, naa_device_info_t *dev) {
-    (void)card_idx;
     dev->max_bits = 24;
     dev->pcm_rates[0] = 44100;
     dev->pcm_rates[1] = 48000;
@@ -164,7 +218,8 @@ static void probe_alsa_pcm_device(int card_idx, naa_device_info_t *dev) {
 
 #ifdef __linux__
     char pcm_path[64];
-    snprintf(pcm_path, sizeof(pcm_path), "/dev/snd/pcmC%dD0p", card_idx);
+    int pcm_dev = (card_idx == 0 && has_hw_spdif_tx()) ? 4 : 0;
+    snprintf(pcm_path, sizeof(pcm_path), "/dev/snd/pcmC%dD%dp", card_idx, pcm_dev);
     int fd = open(pcm_path, O_RDWR | O_NONBLOCK);
     if (fd >= 0) {
         struct snd_pcm_hw_params params;
@@ -178,7 +233,9 @@ static void probe_alsa_pcm_device(int card_idx, naa_device_info_t *dev) {
         if (ioctl(fd, SNDRV_PCM_IOCTL_HW_REFINE, &params) == 0) {
             /* Determine format / max bits */
             struct snd_mask *fmt_mask = &params.masks[SNDRV_PCM_HW_PARAM_FORMAT - SNDRV_PCM_HW_PARAM_FIRST_MASK];
-            if (fmt_mask->bits[0] & (1U << SNDRV_PCM_FORMAT_S32_LE)) {
+            if (card_idx == 0 && has_hw_spdif_tx()) {
+                dev->max_bits = 24; /* S/PDIF TX (hw:0,4) hardware max is 24-bit */
+            } else if (fmt_mask->bits[0] & (1U << SNDRV_PCM_FORMAT_S32_LE)) {
                 dev->max_bits = (card_idx == 0) ? 24 : 32;
             } else if (fmt_mask->bits[0] & (1U << SNDRV_PCM_FORMAT_S24_LE)) {
                 dev->max_bits = 24;
@@ -206,7 +263,7 @@ static void probe_alsa_pcm_device(int card_idx, naa_device_info_t *dev) {
                 r->max = standard_rates[i];
                 r->integer = 1;
                 if (ioctl(fd, SNDRV_PCM_IOCTL_HW_REFINE, &p2) == 0) {
-                    dev->pcm_rates[count++] = standard_rates[i];
+                    dev->pcm_rates[count++] = (int)standard_rates[i];
                 }
             }
             if (count > 0) {
@@ -479,18 +536,23 @@ static void detect_alsa_devices(void) {
                 memset(dev, 0, sizeof(*dev));
                 dev->card_num = c;
                 dev->is_usb = is_usb;
-                if (card_id[0]) {
-                    snprintf(dev->device_id, sizeof(dev->device_id), "hw:CARD=%s,DEV=0", card_id);
+                if (c == 0 && !is_usb && has_hw_spdif_tx()) {
+                    snprintf(dev->device_id, sizeof(dev->device_id), "hw:0,4");
+                    snprintf(dev->description, sizeof(dev->description), "FiiO SR11 S/PDIF (Coax/Opt)");
                 } else {
-                    snprintf(dev->device_id, sizeof(dev->device_id), "hw:%d,0", c);
-                }
+                    if (card_id[0]) {
+                        snprintf(dev->device_id, sizeof(dev->device_id), "hw:CARD=%s,DEV=0", card_id);
+                    } else {
+                        snprintf(dev->device_id, sizeof(dev->device_id), "hw:%d,0", c);
+                    }
 
-                if (desc[0]) {
-                    snprintf(dev->description, sizeof(dev->description), "%s", desc);
-                } else if (card_id[0]) {
-                    snprintf(dev->description, sizeof(dev->description), "%s Audio", card_id);
-                } else {
-                    snprintf(dev->description, sizeof(dev->description), "Audio Card %d", c);
+                    if (desc[0]) {
+                        snprintf(dev->description, sizeof(dev->description), "%s", desc);
+                    } else if (card_id[0]) {
+                        snprintf(dev->description, sizeof(dev->description), "%s Audio", card_id);
+                    } else {
+                        snprintf(dev->description, sizeof(dev->description), "Audio Card %d", c);
+                    }
                 }
 
                 if (is_usb) {
@@ -509,6 +571,28 @@ static void detect_alsa_devices(void) {
             }
         }
         fclose(f);
+    }
+
+    /* 2b. Apply Audio Tweaks policy (dsd_mode) & output priority (out_dev = coax/opt/spdif) */
+    if (dsd_mode_disables_native()) {
+        for (int i = 0; i < g_naa.num_devices; i++) {
+            g_naa.devices[i].has_dsd = 0;
+            g_naa.devices[i].dsd_rates_count = 0;
+        }
+    }
+    if (is_spdif_output_selected() && g_naa.num_devices > 1) {
+        int spdif_idx = -1;
+        for (int i = 0; i < g_naa.num_devices; i++) {
+            if (g_naa.devices[i].card_num == 0 && !g_naa.devices[i].is_usb) {
+                spdif_idx = i;
+                break;
+            }
+        }
+        if (spdif_idx > 0) {
+            naa_device_info_t tmp = g_naa.devices[spdif_idx];
+            memmove(&g_naa.devices[1], &g_naa.devices[0], (size_t)spdif_idx * sizeof(naa_device_info_t));
+            g_naa.devices[0] = tmp;
+        }
     }
 
     /* 3. Sync primary device to g_naa convenience fields */
@@ -685,6 +769,7 @@ __attribute__((unused)) static void discard_socket_bytes(int sock, size_t len) {
 typedef struct {
     char *data;
     size_t capacity;
+    size_t bpf;
     size_t read_pos;
     size_t write_pos;
     size_t count;
@@ -694,7 +779,7 @@ typedef struct {
     int closed;
 } audio_ring_buffer_t;
 
-static audio_ring_buffer_t *ring_buffer_create(size_t capacity) {
+static audio_ring_buffer_t *ring_buffer_create(size_t capacity, size_t bpf) {
     audio_ring_buffer_t *rb = calloc(1, sizeof(audio_ring_buffer_t));
     if (!rb) return NULL;
     rb->data = malloc(capacity);
@@ -703,6 +788,7 @@ static audio_ring_buffer_t *ring_buffer_create(size_t capacity) {
         return NULL;
     }
     rb->capacity = capacity;
+    rb->bpf = bpf > 0 ? bpf : 8;
     pthread_mutex_init(&rb->mutex, NULL);
     pthread_cond_init(&rb->not_empty, NULL);
     pthread_cond_init(&rb->not_full, NULL);
@@ -790,7 +876,13 @@ static size_t ring_buffer_read(audio_ring_buffer_t *rb, char *dst, size_t len) {
         if (len > remaining) len = remaining;
     }
     size_t chunk = len < rb->count ? len : rb->count;
-    chunk -= (chunk % 8);
+    size_t bpf = rb->bpf > 0 ? rb->bpf : 8;
+    if (chunk >= bpf) {
+        chunk -= (chunk % bpf);
+    } else if (!rb->closed) {
+        pthread_mutex_unlock(&rb->mutex);
+        return 0;
+    }
     if (chunk == 0) {
         pthread_mutex_unlock(&rb->mutex);
         return 0;
@@ -1215,6 +1307,10 @@ static void *client_worker(void *arg) {
              * fail loudly and be visible in naa-status.json, not silently route
              * audio somewhere HQPlayer (and the listener) does not expect. */
             detect_alsa_devices();
+            if (has_hw_spdif_tx() &&
+                (strcmp(selected_device, "hw:CARD=sr11,DEV=0") == 0 || strcmp(selected_device, "hw:0,0") == 0)) {
+                snprintf(selected_device, sizeof(selected_device), "hw:0,4");
+            }
             int dev_valid = 0;
             int dev_has_dsd = 0;
             char dev_desc[128] = {0};
@@ -1236,6 +1332,11 @@ static void *client_worker(void *arg) {
                 dev_valid = 1;
             }
             pthread_mutex_unlock(&g_alsa_mutex);
+            const char *aplay_dev = selected_device;
+            if (strcmp(selected_device, "hw:0,4") == 0 && strcmp(stream, "sdm") != 0 && bits == 32) {
+                /* hw:0,4 hardware supports 16/24-bit max; use ALSA plug if client sends 32-bit PCM */
+                aplay_dev = "plughw:0,4";
+            }
             set_output_device(selected_device);
 
             /* Z10: no output device at all — refuse loudly, no aplay launch. */
@@ -1255,8 +1356,8 @@ static void *client_worker(void *arg) {
              * — anything else must return an error instead of launching aplay
              * with a format the payload never matches. */
             int is_dsd_native = (strcmp(stream, "sdm") == 0);
-            int is_sdm = (is_dsd_native || strcmp(stream, "dop") == 0 || strcmp(stream, "dop2") == 0);
-            if (!is_sdm && strcmp(stream, "pcm") != 0) {
+            int is_dop = (strcmp(stream, "dop") == 0 || strcmp(stream, "dop2") == 0);
+            if (!is_dsd_native && !is_dop && strcmp(stream, "pcm") != 0) {
                 printf("[NAA-CTRL] ERROR: unsupported stream type '%s' — refusing start\n", stream);
                 set_output_device("");
                 char err_rep[512];
@@ -1264,6 +1365,9 @@ static void *client_worker(void *arg) {
                     "<?xml version=\"1.0\" encoding=\"utf-8\"?><networkaudio><operation result=\"0\" type=\"start\" error=\"Unsupported stream type\"/></networkaudio>\n");
                 send_xml_reply(sock, err_rep);
                 continue;
+            }
+            if (is_dop && bits == 1) {
+                bits = 24;
             }
             if (channels < 1 || channels > 8) {
                 printf("[NAA-CTRL] ERROR: invalid channels %d — refusing start\n", channels);
@@ -1283,7 +1387,7 @@ static void *client_worker(void *arg) {
                 send_xml_reply(sock, err_rep);
                 continue;
             }
-            if (!is_sdm && bits != 16 && bits != 24 && bits != 32) {
+            if (!is_dsd_native && bits != 16 && bits != 24 && bits != 32) {
                 printf("[NAA-CTRL] ERROR: unsupported PCM bits %d — refusing start\n", bits);
                 set_output_device("");
                 char err_rep[512];
@@ -1327,7 +1431,7 @@ static void *client_worker(void *arg) {
                 fmt = "DSD_U32_BE";
             }
             else if (bits == 16) fmt = "S16_LE";
-            else if (bits == 24) fmt = "S24_LE";
+            else if (bits == 24) fmt = "S24_3LE";
             else if (bits == 32) fmt = "S32_LE";
             (void)fmt;
 
@@ -1420,10 +1524,10 @@ static void *client_worker(void *arg) {
                 snprintf(r_str, sizeof(r_str), "%d", aplay_rate);
                 snprintf(c_str, sizeof(c_str), "%d", channels);
                 /* Launch with chrt -f 85 to guarantee realtime priority across exec */
-                execlp("chrt", "chrt", "-f", "85", "aplay", "-D", selected_device, "-c", c_str, "-r", r_str,
+                execlp("chrt", "chrt", "-f", "85", "aplay", "-D", aplay_dev, "-c", c_str, "-r", r_str,
                        "-f", fmt, "-t", "raw", "--buffer-time=100000", "--period-time=20000",
                        "-", (char *)NULL);
-                execlp("aplay", "aplay", "-D", selected_device, "-c", c_str, "-r", r_str,
+                execlp("aplay", "aplay", "-D", aplay_dev, "-c", c_str, "-r", r_str,
                        "-f", fmt, "-t", "raw", "--buffer-time=100000", "--period-time=20000",
                        "-", (char *)NULL);
                 _exit(1);
@@ -1454,10 +1558,17 @@ static void *client_worker(void *arg) {
             /* Send start OK reply only AFTER audio pipeline is ready */
             int flow_ms = netbuftime;
             if (flow_ms < 150 || flow_ms > 1000) flow_ms = 300;
-            int bytes_per_frame = is_sdm ? channels : channels * (bits / 8);
+            size_t ring_bytes = NAA_RING_BUFFER_SIZE;
+            const char *ring_env = getenv("ZS_RING_MB");
+            if (ring_env && *ring_env) {
+                int rmb = atoi(ring_env);
+                if (rmb >= 2 && rmb <= 16) ring_bytes = (size_t)rmb * 1024U * 1024U;
+            }
+            int bytes_per_frame = is_dsd_native ? channels : channels * (bits / 8);
+            if (bytes_per_frame <= 0) bytes_per_frame = 8;
             int64_t flow_target_bytes = ((int64_t)flow_ms * (int64_t)rate * (int64_t)bytes_per_frame) / 1000LL;
             if (flow_target_bytes < 65536LL) flow_target_bytes = 65536LL;
-            if (flow_target_bytes > (int64_t)NAA_RING_BUFFER_SIZE) flow_target_bytes = (int64_t)NAA_RING_BUFFER_SIZE;
+            if (flow_target_bytes > (int64_t)ring_bytes) flow_target_bytes = (int64_t)ring_bytes;
 
             /* Elevate streaming ingestion thread to SCHED_FIFO 80 and Core 0 */
 #ifdef __linux__
@@ -1472,9 +1583,9 @@ static void *client_worker(void *arg) {
             pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp_stream);
 #endif
 
-            audio_ring_buffer_t *rb = ring_buffer_create(NAA_RING_BUFFER_SIZE);
+            audio_ring_buffer_t *rb = ring_buffer_create(ring_bytes, (size_t)bytes_per_frame);
             if (!rb) {
-                printf("[NAA-CTRL] ERROR: Failed to allocate %d bytes ring buffer\n", NAA_RING_BUFFER_SIZE);
+                printf("[NAA-CTRL] ERROR: Failed to allocate %zu bytes ring buffer\n", ring_bytes);
                 if (audio_pipe >= 0) { close(audio_pipe); audio_pipe = -1; }
                 if (aplay_pid > 0) { terminate_pid_bounded(aplay_pid); aplay_pid = -1; }
                 pthread_mutex_unlock(&g_takeover_mutex);
@@ -1584,7 +1695,7 @@ static void *client_worker(void *arg) {
             size_t slen_buf = 0, spos = 0;
             int stream_is_xml = 0;
             int stream_is_binary = 0;
-            size_t bpf = is_sdm ? (size_t)channels : (size_t)(channels * bytes_per_sample);
+            size_t bpf = is_dsd_native ? (size_t)channels : (size_t)(channels * bytes_per_sample);
             if (bpf == 0) bpf = 8;
 
             while (g_naa.is_running && streaming) {
@@ -1665,8 +1776,8 @@ static void *client_worker(void *arg) {
                         send_all_locked(sock, &trig, sizeof(trig));
 
                         if ((hdr.flags & 1U) && hdr.samples > 0) {
-                            uint64_t payload_bytes = is_sdm ? (uint64_t)hdr.samples
-                                                            : ((uint64_t)hdr.samples * (uint64_t)bytes_per_sample);
+                            uint64_t payload_bytes = is_dsd_native ? (uint64_t)hdr.samples
+                                                                   : ((uint64_t)hdr.samples * (uint64_t)bytes_per_sample);
                             uint64_t bytes_left = payload_bytes;
                             while (bytes_left > 0 && g_naa.is_running && streaming) {
                                 if (spos >= slen_buf) {

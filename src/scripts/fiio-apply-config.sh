@@ -108,7 +108,7 @@ fi
 
 # Fallback: Lightweight POSIX awk parser for embedded target when Python is absent
 if [ -z "$CONFIG_ENV" ] && [ -f "$CONFIG_FILE" ] && command -v awk >/dev/null 2>&1; then
-    CONFIG_ENV=$(awk -F: '/"/ { gsub(/[", ]/, "", $1); gsub(/[", ]/, "", $2); if ($1 != "" && $2 != "") print toupper($1) "=" $2 }' "$CONFIG_FILE" 2>/dev/null)
+    CONFIG_ENV=$(tr ',' '\n' < "$CONFIG_FILE" 2>/dev/null | awk -F: '/"/ { gsub(/[", {}\[\]\r]/, "", $1); gsub(/[", {}\[\]\r]/, "", $2); gsub(/^[ \t]+|[ \t]+$/, "", $1); gsub(/^[ \t]+|[ \t]+$/, "", $2); if ($1 != "" && $2 != "") print toupper($1) "=" $2 }' 2>/dev/null)
 fi
 
 if [ -z "$CONFIG_ENV" ] && [ ! -f "$CONFIG_FILE" ]; then
@@ -518,7 +518,7 @@ if command -v mpc >/dev/null 2>&1; then
                 mpc disable "$out_id" >/dev/null 2>&1 || true
             fi
         done
-    elif [ "$OUT_DEV" = "hdmi" ] || [ "$OUT_DEV" = "spdif" ] || [ "$OUT_DEV" = "spdif_coax" ] || [ "$OUT_DEV" = "spdif_opt" ]; then
+    elif [ "$OUT_DEV" = "hdmi" ] || [ "$OUT_DEV" = "spdif" ] || [ "$OUT_DEV" = "spdif_coax" ] || [ "$OUT_DEV" = "spdif_opt" ] || [ "$OUT_DEV" = "coax" ] || [ "$OUT_DEV" = "opt" ] || [ "$OUT_DEV" = "internal" ]; then
         mpc outputs 2>/dev/null | while read -r line; do
             out_id=$(echo "$line" | sed -n 's/^Output \([0-9][0-9]*\) (\(.*\)) is .*/\1/p')
             out_name=$(echo "$line" | sed -n 's/^Output \([0-9][0-9]*\) (\(.*\)) is .*/\2/p')
@@ -538,7 +538,7 @@ fi
 
 # 9b. Dynamic Master ALSA Configuration
 DEFAULT_ALSA_CARD=""
-if [ "$OUT_DEV" = "hdmi" ] || [ "$OUT_DEV" = "spdif" ]; then
+if [ "$OUT_DEV" = "hdmi" ] || [ "$OUT_DEV" = "spdif" ] || [ "$OUT_DEV" = "coax" ] || [ "$OUT_DEV" = "opt" ] || [ "$OUT_DEV" = "internal" ]; then
     [ -n "$INTERNAL_CARD" ] && DEFAULT_ALSA_CARD="$INTERNAL_CARD"
 fi
 if [ -z "$DEFAULT_ALSA_CARD" ]; then
@@ -708,9 +708,17 @@ if [ -n "$MPD_PID" ]; then
     esac
 
     if [ "$CORE_AFFINITY" = "isolated" ] && [ -n "$AUDIO_AFFINITY_CORE" ]; then
-        taskset -cp "$AUDIO_AFFINITY_CORE" "$MPD_PID" >/dev/null 2>&1 || true
+        if command -v taskset >/dev/null 2>&1; then
+            taskset -cp "$AUDIO_AFFINITY_CORE" "$MPD_PID" >/dev/null 2>&1 || true
+        elif [ -x /bin/busybox-mod ]; then
+            /bin/busybox-mod taskset "$((1 << AUDIO_AFFINITY_CORE))" -p "$MPD_PID" >/dev/null 2>&1 || true
+        fi
     elif [ "$CPU_CORES" -gt 1 ]; then
-        taskset -cp "0-$((CPU_CORES - 1))" "$MPD_PID" >/dev/null 2>&1 || true
+        if command -v taskset >/dev/null 2>&1; then
+            taskset -cp "0-$((CPU_CORES - 1))" "$MPD_PID" >/dev/null 2>&1 || true
+        elif [ -x /bin/busybox-mod ]; then
+            /bin/busybox-mod taskset "$(((1 << CPU_CORES) - 1))" -p "$MPD_PID" >/dev/null 2>&1 || true
+        fi
     fi
 fi
 
@@ -718,7 +726,24 @@ fi
 mkdir -p /dev/shm/fiio_ram_cache 2>/dev/null
 chmod 777 /dev/shm/fiio_ram_cache 2>/dev/null
 
-# 19. Sync Front Panel Display (FiiO SR11 LCD)
+# 19. Sync Front Panel Display (FiiO SR11 LCD) & Hardware SYSCONFIG DB
+_SYSDB="${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}"
+if [ -z "$TEST_DIR" ] && [ -f "$_SYSDB" ] && command -v sqlite3 >/dev/null 2>&1; then
+    _db_out=3
+    case "$OUT_DEV" in
+        coax|opt|spdif|internal|hdmi) _db_out=4 ;;
+    esac
+    _db_dsd=2
+    case "$DSD_MODE" in
+        native) _db_dsd=1 ;;
+        d2p|pcm) _db_dsd=3 ;;
+    esac
+    sqlite3 "$_SYSDB" "UPDATE SYSCONFIG SET OUT_DEV = $_db_out, DSD_MODE = $_db_dsd WHERE ID = 1;" 2>/dev/null || true
+    if [ "$_db_out" = "4" ] && command -v amixer >/dev/null 2>&1; then
+        amixer -c 0 cset numid=19 13 >/dev/null 2>&1 || true
+    fi
+fi
+
 if [ -x "$SCRIPT_DIR/fiio-sr11-display.sh" ]; then
     "$SCRIPT_DIR/fiio-sr11-display.sh" sync 2>/dev/null || true
 elif [ -x "/usr/local/bin/fiio-sr11-display.sh" ]; then
@@ -777,7 +802,7 @@ if [ -z "$TEST_DIR" ]; then
     mkdir -p /usr/data/fiio/avahi_services 2>/dev/null || true
     if ! mount | grep -q 'etc/avahi/services'; then
         if [ -d /etc/avahi/services ]; then
-            cp -n /etc/avahi/services/*.service /usr/data/fiio/avahi_services/ 2>/dev/null || true
+            cp -f /etc/avahi/services/*.service /usr/data/fiio/avahi_services/ 2>/dev/null || true
         fi
         mount -t tmpfs tmpfs /etc/avahi/services 2>/dev/null || true
     fi

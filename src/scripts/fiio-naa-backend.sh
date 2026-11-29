@@ -13,6 +13,9 @@ fi
 if ! command -v pkill >/dev/null 2>&1; then
     pkill() { /bin/busybox-mod pkill "$@"; }
 fi
+if ! command -v stat >/dev/null 2>&1 && [ -x /bin/busybox-mod ]; then
+    stat() { /bin/busybox-mod stat "$@"; }
+fi
 SHM_DIR="/dev/shm"
 [ ! -d "/dev/shm" ] && SHM_DIR="/tmp"
 
@@ -190,15 +193,59 @@ start_naa() {
     mkdir -p /usr/data/fiio/log 2>/dev/null || true
     mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
 
+    # Read Audiophile Tweaks from persistent canonical config (fall back to /etc)
+    _cfg="${ZS_CONFIG_FILE:-}"
+    [ -z "$_cfg" ] && [ -s /usr/data/fiio/config/fiio_config.json ] && _cfg="/usr/data/fiio/config/fiio_config.json"
+    [ -z "$_cfg" ] && _cfg="/etc/fiio_config.json"
+    _cfg_out=""
+    _cfg_dsd=""
+    _cfg_ram=""
+    if [ -r "$_cfg" ]; then
+        _cfg_out=$(grep -o '"out_dev"[[:space:]]*:[[:space:]]*"[^"]*"' "$_cfg" 2>/dev/null | head -n1 | cut -d'"' -f4)
+        _cfg_dsd=$(grep -o '"dsd_mode"[[:space:]]*:[[:space:]]*"[^"]*"' "$_cfg" 2>/dev/null | head -n1 | cut -d'"' -f4)
+        _cfg_ram=$(grep -o '"ram_cache"[[:space:]]*:[[:space:]]*"[^"]*"' "$_cfg" 2>/dev/null | head -n1 | cut -d'"' -f4)
+    fi
+    case "$_cfg_out" in
+        coax|opt|spdif|internal|hdmi)
+            export ZS_OUT_DEV="$_cfg_out"
+            command -v amixer >/dev/null 2>&1 && amixer -c 0 cset numid=19 13 >/dev/null 2>&1 || true
+            ;;
+        usb|both)
+            export ZS_OUT_DEV="$_cfg_out"
+            ;;
+        *)
+            if [ -z "$ZS_OUT_DEV" ] && [ -f "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" ] && command -v sqlite3 >/dev/null 2>&1; then
+                _oid=$(sqlite3 "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" 'SELECT OUT_DEV FROM SYSCONFIG WHERE ID=1;' 2>/dev/null)
+                case "$_oid" in
+                    1|2|4)
+                        export ZS_OUT_DEV="coax"
+                        command -v amixer >/dev/null 2>&1 && amixer -c 0 cset numid=19 13 >/dev/null 2>&1 || true
+                        ;;
+                    *) export ZS_OUT_DEV="usb" ;;
+                esac
+            else
+                export ZS_OUT_DEV="${ZS_OUT_DEV:-usb}"
+            fi
+            ;;
+    esac
+    [ -n "$_cfg_dsd" ] && export ZS_DSD_MODE="${ZS_DSD_MODE:-$_cfg_dsd}"
+    case "$_cfg_ram" in
+        8mb) _def_netbuf=5000; export ZS_RING_MB="${ZS_RING_MB:-8}" ;;
+        2mb) _def_netbuf=1600; export ZS_RING_MB="${ZS_RING_MB:-2}" ;;
+        *)   _def_netbuf=3200; export ZS_RING_MB="${ZS_RING_MB:-4}" ;;
+    esac
+
     # Display-lead compensation tuned 2026-11-08 (owner-verified "gần khớp").
     # ZS_NETBUFTIME_MS in the environment still overrides this default.
-    ZS_NETBUFTIME_MS="${ZS_NETBUFTIME_MS:-3200}" "$NAA_BIN" >> "$LOG_FILE" 2>&1 &
+    ZS_NETBUFTIME_MS="${ZS_NETBUFTIME_MS:-$_def_netbuf}" "$NAA_BIN" >> "$LOG_FILE" 2>&1 &
     NAA_DAEMON_PID=$!
     echo "$NAA_DAEMON_PID" > "$SHM_DIR/naa-sr11d.pid"
 
     # Core affinity (normal scheduler, no chrt FIFO 85)
     if command -v taskset >/dev/null 2>&1; then
         taskset -cp "$NAA_CORE" "$NAA_DAEMON_PID" 2>/dev/null || true
+    elif [ -x /bin/busybox-mod ]; then
+        /bin/busybox-mod taskset "$((1 << NAA_CORE))" -p "$NAA_DAEMON_PID" 2>/dev/null || true
     fi
 
     # Verify daemon process is actually alive
@@ -224,6 +271,8 @@ start_naa() {
         trap '' HUP
         if command -v taskset >/dev/null 2>&1; then
             taskset -cp "$NAA_CORE" "$$" 2>/dev/null || true
+        elif [ -x /bin/busybox-mod ]; then
+            /bin/busybox-mod taskset "$((1 << NAA_CORE))" -p "$$" 2>/dev/null || true
         fi
 
         LAST_CLIENT=""

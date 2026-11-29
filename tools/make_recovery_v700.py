@@ -227,6 +227,10 @@ log "Setting next boot to ota:kernel ..."
 mtd_write_str ota ota:kernel
 BOOT_STR=$(mtd_read_str ota)
 case "$BOOT_STR" in
+    *ota:kernel2*)
+        log "FATAL: boot flag unexpectedly matched ota:kernel2 (got '$BOOT_STR')! NOT rebooting — Telnet stays open."
+        exit 1
+        ;;
     *ota:kernel*)
         log "Boot flag verified: $BOOT_STR"
         ;;

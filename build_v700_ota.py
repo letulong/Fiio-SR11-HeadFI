@@ -51,8 +51,10 @@ AVAHI_SERVICES = SRC / "etc" / "avahi" / "services"
 # Provenance: merged source WITHOUT pacing (no -DZS_FLOW_PACING) + 8MB ring +
 # ETIMEDOUT fix + aplay buffer 100ms/20ms. A clean checkout always seeds the
 # image from tools/naa-sr11d-golden and never from a stale/host-built binary.
-NAA_BIN = TOOLS_DIR / "naa-sr11d-golden"                       # 3f57efc6 golden (md5-pinned)
-NAA_BIN_MD5 = "3f57efc60d726b2817e3be38c6018903"
+NAA_BIN = TOOLS_DIR / "naa-sr11d-golden"                       # b9526e5e golden (md5-pinned)
+NAA_BIN_MD5 = "2e964d649531adfef7541ef2c431c182"
+SQUEEZELITE_BIN = SRC / "squeezelite" / "squeezelite-mipsel"   # 24b8881c static mipsel (FLAC/PCM/DSD)
+SQUEEZELITE_BIN_MD5 = "24b8881c0b9a151ab311e2bd6bc3c2b6"
 SHAIRPORT_434 = SRC / "airplay" / "shairport-sync-4.3.4-mipsel-sf"   # soft-float (full w/ symtab)
 SHAIRPORT_339 = SRC / "airplay" / "shairport-sync-3.3.9-mipsel-hf-bigstack"  # rollback
 NQPTP = SRC / "airplay" / "nqptp-1.2.4-mipsel-sf"
@@ -62,7 +64,7 @@ LIB_NOAVAHI_MD5 = "17050c0b319469e0b41e2c95b5cf0f38"
 LIB_DLNAFIX = SRC / "airplay" / "libdlnafix.so"                # 854b3867 (NAN2008 + FP64A)
 LIB_DLNAFIX_MD5 = "854b3867688f949dd28315fd3a57b43b"
 DLNA_PROXY = SRC / "dlna" / "dlna_proxy"                       # 17aae252 (BubbleUPnP guard)
-DLNA_PROXY_MD5 = "17aae252f87a691276d01e0c6c2b2017"
+DLNA_PROXY_MD5 = "f74a0f161c6fdb3c1b7234ede5749906"
 MQ_WRAP = SRC / "airplay" / "mq_player_wrap"                   # 27de2bed
 ZSDISPLAYD = TOOLS_DIR / "zs_displayd-mipsel"                  # 1db1880e
 ZSDISPLAYD_MD5 = "1db1880ec192ed53da6c8a9a602dfdcf"
@@ -72,12 +74,13 @@ BUSYBOX_MOD = REPO_ROOT / "busybox-mod"
 
 # Preflight list (Z7): every canonical input must exist BEFORE the builder
 # touches the rootfs — fail with the missing filename, never mid-overlay.
-CANONICAL_INPUTS = [NAA_BIN, SHAIRPORT_434, SHAIRPORT_339, NQPTP, ALSA_MIN,
+CANONICAL_INPUTS = [NAA_BIN, SQUEEZELITE_BIN, SHAIRPORT_434, SHAIRPORT_339, NQPTP, ALSA_MIN,
                     LIB_NOAVAHI, LIB_DLNAFIX, DLNA_PROXY, MQ_WRAP, ZSDISPLAYD,
                     ZS_TAGS, BUSYBOX_MOD, FIOCFG]
 
 PINNED_INPUT_MD5S = (
     ("naa-sr11d golden", NAA_BIN, NAA_BIN_MD5),
+    ("squeezelite-mipsel", SQUEEZELITE_BIN, SQUEEZELITE_BIN_MD5),
     ("libnoavahi.so", LIB_NOAVAHI, LIB_NOAVAHI_MD5),
     ("libdlnafix.so", LIB_DLNAFIX, LIB_DLNAFIX_MD5),
     ("dlna_proxy", DLNA_PROXY, DLNA_PROXY_MD5),
@@ -131,14 +134,21 @@ def truncate_elf_ptload(src: Path, dst: Path) -> str:
 # Embedded runtime files
 # --------------------------------------------------------------------------
 SEED_SCRIPT = r'''#!/bin/sh
-# ZenStream V700 — idempotent first-boot / gap-fill seed for /usr/data (UBI).
-# Copies missing files from the read-only squashfs seed source.  Never clobbers
-# a file that already exists, so a live-deployed newer binary/script survives
-# a reboot unchanged.
+# ZenStream V700 — idempotent first-boot / OTA-upgrade seed for /usr/data (UBI).
+# Copies missing files on every boot (preserving live-deployed newer tweaks),
+# and refreshes all binaries/scripts whenever a newer V700 squashfs build
+# (.seed_id mismatch) is flashed over an earlier V700 installation.
+
+FORCE_UPGRADE=0
+if [ -f /usr/project/zenstream/.seed_id ]; then
+    _new_id=$(cat /usr/project/zenstream/.seed_id 2>/dev/null)
+    _old_id=$(cat /usr/data/fiio/.seed_id 2>/dev/null)
+    [ "$_new_id" != "$_old_id" ] && FORCE_UPGRADE=1
+fi
 
 seed_file() {
     src="$1"; dst="$2"
-    if [ ! -e "$dst" ]; then
+    if [ "$FORCE_UPGRADE" -eq 1 ] || [ ! -e "$dst" ]; then
         mkdir -p "$(dirname "$dst")" 2>/dev/null
         cp -f "$src" "$dst" 2>/dev/null || return 1
         chmod 755 "$dst" 2>/dev/null
@@ -147,6 +157,7 @@ seed_file() {
 
 # Native daemons / binaries
 seed_file /usr/project/zenstream/bin/naa-sr11d              /usr/data/bin/naa-sr11d
+seed_file /usr/project/zenstream/bin/squeezelite            /usr/data/bin/squeezelite
 seed_file /usr/project/zenstream/bin/shairport-sync         /usr/data/bin/shairport-sync
 seed_file /usr/project/zenstream/bin/shairport-sync-339-bak /usr/data/bin/shairport-sync-339-bak
 seed_file /usr/project/zenstream/bin/nqptp                  /usr/data/bin/nqptp
@@ -154,9 +165,13 @@ seed_file /usr/project/zenstream/bin/zs_displayd            /usr/data/bin/zs_dis
 seed_file /usr/project/zenstream/bin/zs_tags                /usr/data/bin/zs_tags
 seed_file /usr/project/zenstream/bin/dlna_proxy             /usr/data/bin/dlna_proxy
 
-# Configs
+# Configs (preserve live tweaks unless upgrading or missing)
 seed_file /usr/project/zenstream/etc/alsa_min.conf          /usr/data/etc/alsa_min.conf
-seed_file /usr/project/zenstream/etc/shairport-sync.conf    /usr/data/etc/shairport-sync.conf
+if [ "$FORCE_UPGRADE" -eq 1 ] || [ ! -e /usr/data/etc/shairport-sync.conf ]; then
+    mkdir -p /usr/data/etc 2>/dev/null
+    cp -f /usr/project/zenstream/etc/shairport-sync.conf /usr/data/etc/shairport-sync.conf 2>/dev/null || true
+    chmod 644 /usr/data/etc/shairport-sync.conf 2>/dev/null || true
+fi
 
 # Runtime scripts — persistent canonical copy (watchdog bind-mounts them over
 # /usr/local/bin so future live updates take effect everywhere)
@@ -173,7 +188,15 @@ if [ -f /usr/data/fiio/bin/mq_player_wrap ] && ! grep -qs 'libdlnafix.so' /usr/d
     cp -f /usr/project/zenstream/fiio/bin/mq_player_wrap /usr/data/fiio/bin/mq_player_wrap 2>/dev/null || true
     chmod 755 /usr/data/fiio/bin/mq_player_wrap 2>/dev/null || true
 fi
-seed_file /usr/bin/mq_player                                /usr/data/fiio/player/mq_player
+if ! grep -q ' /usr/bin/mq_player ' /proc/mounts 2>/dev/null; then
+    seed_file /usr/bin/mq_player /usr/data/fiio/player/mq_player
+fi
+
+if [ "$FORCE_UPGRADE" -eq 1 ] && [ -f /usr/project/zenstream/.seed_id ]; then
+    rm -rf /usr/data/www_patch /usr/data/fiio/www_patch /usr/data/www /usr/data/fiio/avahi_services 2>/dev/null || true
+    mkdir -p /usr/data/fiio 2>/dev/null
+    cp -f /usr/project/zenstream/.seed_id /usr/data/fiio/.seed_id 2>/dev/null || true
+fi
 
 # Default engine = NAA (authoritative for boot restore)
 if [ ! -f /usr/data/fiio/audio_mode ]; then
@@ -201,6 +224,7 @@ rm -f /usr/data/fiio/ota_patch.json /usr/data/fiio/ota_upgrade /usr/data/fiio/ot
 # BEFORE the watchdog, which reads /usr/data/fiio/scripts + audio_mode.
 /usr/project/zenstream-seed.sh 2>/dev/null || true
 
+export PATH="/usr/data/bin:/usr/local/bin:/bin:/sbin:/usr/bin:/usr/sbin"
 export LD_LIBRARY_PATH="/usr/lib:/usr/lib/pulseaudio/:/usr/data/lib"
 
 if [ -d "/etc/product_version/SR11" ]; then
@@ -219,6 +243,34 @@ if [ -d "/etc/product_version/SR11" ]; then
         /bin/busybox-mod tcpsvd -vE 0.0.0.0 21 /bin/busybox-mod ftpd -w / 2>/dev/null &
     fi
 
+    # Guard against dangling song.db symlinks or unsupported WORK_MODE values
+    # (e.g. 9 from earlier V700 LMS) BEFORE starting watchdog or mq_ui.
+    [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
+    if [ -f /usr/data/fiio/db/sysconfig.db ] && command -v sqlite3 >/dev/null 2>&1; then
+        _boot_wm=$(sqlite3 /usr/data/fiio/db/sysconfig.db "SELECT WORK_MODE FROM SYSCONFIG WHERE ID=1;" 2>/dev/null)
+        case "$_boot_wm" in
+            1|2|4|5|6|11) ;;
+            *) sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET WORK_MODE = 11 WHERE ID = 1;" 2>/dev/null || true ;;
+        esac
+    fi
+
+    # Idempotent config + tuning BEFORE watchdog and vendor pipeline
+    if [ -x /usr/data/fiio/scripts/fiio-migrate-legacy.sh ]; then
+        /usr/data/fiio/scripts/fiio-migrate-legacy.sh >/dev/null 2>&1 || true
+    elif [ -x /usr/local/bin/fiio-migrate-legacy.sh ]; then
+        /usr/local/bin/fiio-migrate-legacy.sh >/dev/null 2>&1 || true
+    fi
+    if [ -x /usr/data/fiio/scripts/fiio-apply-config.sh ]; then
+        /usr/data/fiio/scripts/fiio-apply-config.sh >/dev/null 2>&1 || true
+    elif [ -x /usr/local/bin/fiio-apply-config.sh ]; then
+        /usr/local/bin/fiio-apply-config.sh >/dev/null 2>&1 || true
+    fi
+    if [ -x /usr/data/fiio/scripts/fiio-system-tune.sh ]; then
+        /usr/data/fiio/scripts/fiio-system-tune.sh >/dev/null 2>&1 || true
+    elif [ -x /usr/local/bin/fiio-system-tune.sh ]; then
+        /usr/local/bin/fiio-system-tune.sh >/dev/null 2>&1 || true
+    fi
+
     # ZenStream watchdog: vendor-stack self-heal (dbus/avahi/nqptp), AirPlay 2
     # receiver, vendor-AirPlay neutralization, NAA autostart, USB library, LCD.
     if [ -x /usr/data/fiio/scripts/fiio-wifi-watchdog.sh ]; then
@@ -227,15 +279,8 @@ if [ -d "/etc/product_version/SR11" ]; then
         /usr/local/bin/fiio-wifi-watchdog.sh daemon >/dev/null 2>&1 &
     fi
 
-    # Idempotent config + tuning (before vendor pipeline)
-    [ -x /usr/local/bin/fiio-migrate-legacy.sh ] && /usr/local/bin/fiio-migrate-legacy.sh >/dev/null 2>&1 || true
-    [ -x /usr/local/bin/fiio-apply-config.sh ] && /usr/local/bin/fiio-apply-config.sh >/dev/null 2>&1 || true
-    [ -x /usr/local/bin/fiio-system-tune.sh ] && /usr/local/bin/fiio-system-tune.sh >/dev/null 2>&1 || true
-
     # Vendor audio pipeline (mq_ui supervises mq_player; watchdog neutralizes
-    # vendor AirPlay via bind-mounted wrapper). Guard against dangling song.db
-    # symlinks from older builds that otherwise crash-loop mq_ui at the FIIO logo.
-    [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
+    # vendor AirPlay via bind-mounted wrapper).
     mq_ui &
     sleep 3
     while true; do
@@ -300,6 +345,11 @@ def overlay(rootfs: Path, work: Path) -> None:
         print(f"[FATAL] NAA golden md5 changed mid-build: expected {NAA_BIN_MD5}, got {naa_md5}")
         sys.exit(1)
     shutil.copy2(NAA_BIN, seed / "bin" / "naa-sr11d")
+    sq_md5 = hashlib.md5(SQUEEZELITE_BIN.read_bytes()).hexdigest()
+    if sq_md5 != SQUEEZELITE_BIN_MD5:
+        print(f"[FATAL] Squeezelite md5 changed mid-build: expected {SQUEEZELITE_BIN_MD5}, got {sq_md5}")
+        sys.exit(1)
+    shutil.copy2(SQUEEZELITE_BIN, seed / "bin" / "squeezelite")
     shutil.copy2(SHAIRPORT_339, seed / "bin" / "shairport-sync-339-bak")
     shutil.copy2(NQPTP, seed / "bin" / "nqptp")
     shutil.copy2(ZSDISPLAYD, seed / "bin" / "zs_displayd")
@@ -369,6 +419,21 @@ def overlay(rootfs: Path, work: Path) -> None:
             (avahi_dst / s.name).chmod(0o644)
 
     print("[overlay] seed script + patched fiio_init.sh")
+    seed_h = hashlib.md5()
+    seed_inputs = (
+        list((seed / "bin").glob("*"))
+        + list((seed / "etc").glob("*"))
+        + list((seed / "fiio" / "bin").glob("*"))
+        + list((seed / "fiio" / "lib").glob("*"))
+        + list(lbin.glob("*"))
+        + list((rootfs / "www").rglob("*"))
+    )
+    for p in sorted(seed_inputs, key=lambda x: str(x)):
+        if p.is_file() and not p.name.startswith("._"):
+            seed_h.update(str(p.relative_to(rootfs)).encode("utf-8"))
+            seed_h.update(p.read_bytes())
+    (seed / ".seed_id").write_text(seed_h.hexdigest() + "\n")
+    (seed / ".seed_id").chmod(0o644)
     (rootfs / "usr" / "project" / "zenstream-seed.sh").write_text(SEED_SCRIPT)
     (rootfs / "usr" / "project" / "zenstream-seed.sh").chmod(0o755)
     (rootfs / "usr" / "project" / "fiio_init.sh").write_text(FIIO_INIT)

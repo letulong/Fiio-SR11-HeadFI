@@ -90,8 +90,19 @@ exit 1
             )
             stdout = res.stdout
             self.assertIn('"status": "busy"', stdout)
+            self.assertNotIn("safely ejected", stdout)
             self.assertNotIn("Anh có thể rút ổ cứng", stdout)
-            self.assertIn("KHÔNG rút ổ cứng ngay", stdout)
+            self.assertIn("Do NOT unplug immediately", stdout)
+
+            env["QUERY_STRING"] = "action=eject_usb&lang=vi"
+            res_vi = subprocess.run(
+                ["bash", API_CGI.replace('\\', '/')],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True
+            )
+            self.assertIn("KHÔNG rút ổ cứng ngay", res_vi.stdout)
 
             # Case 2: Force Eject when device is busy
             env["QUERY_STRING"] = "action=eject_usb&force=1"

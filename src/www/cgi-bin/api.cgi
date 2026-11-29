@@ -2,12 +2,18 @@
 
 # FiiO SR11 / ZenStream Audiophile Management API (CGI)
 
+if ! command -v stat >/dev/null 2>&1 && [ -x /bin/busybox-mod ]; then
+    stat() { /bin/busybox-mod stat "$@"; }
+fi
+
 # Source platform & ALSA capability abstraction layer
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$SCRIPT_DIR/../../scripts/fiio-platform.sh" ]; then
     . "$SCRIPT_DIR/../../scripts/fiio-platform.sh"
 elif [ -f "/usr/local/bin/fiio-platform.sh" ]; then
     . "/usr/local/bin/fiio-platform.sh"
+elif [ -f "/usr/data/fiio/scripts/fiio-platform.sh" ]; then
+    . "/usr/data/fiio/scripts/fiio-platform.sh"
 elif [ -f "/usr/data/fiio/fiio-platform.sh" ]; then
     . "/usr/data/fiio/fiio-platform.sh"
 fi
@@ -126,6 +132,18 @@ get_param() {
         *)
             printf '%s' "$_gp_raw"
             ;;
+    esac
+}
+
+# Language-aware status/error message helper (defaults to English for international UI)
+msg_l() {
+    if [ -z "${LANG_REQ:-}" ]; then
+        LANG_REQ=$(get_param "lang")
+        [ -z "$LANG_REQ" ] && LANG_REQ="en"
+    fi
+    case "$LANG_REQ" in
+        vi|VI|vn|VN) printf '%s' "$2" ;;
+        *) printf '%s' "$1" ;;
     esac
 }
 
@@ -696,6 +714,16 @@ detect_active_streaming() {
             _wm=$("$SQLITE_BIN" "$SYS_DB" "SELECT WORK_MODE FROM SYSCONFIG WHERE ID=1;" 2>/dev/null)
             [ -n "$_wm" ] && HW_MODE="$_wm"
         fi
+        _das_am=""
+        for _daf in /usr/data/fiio/audio_mode /tmp/audio_mode; do
+            if [ -f "$_daf" ]; then
+                _das_am=$(tr -d '\r\n' < "$_daf" 2>/dev/null)
+                [ -n "$_das_am" ] && break
+            fi
+        done
+        if [ "$_das_am" = "naa" ] && pidof naa-sr11d >/dev/null 2>&1; then HW_MODE=8; fi
+        if [ "$_das_am" = "squeezelite" ] && pidof squeezelite >/dev/null 2>&1; then HW_MODE=9; fi
+        if [ "$HW_MODE" = "1" ] && [ "$_das_am" = "airplay" ] && pidof shairport-sync >/dev/null 2>&1; then HW_MODE=5; fi
     fi
 
     # 3. Detect Real ALSA Hardware State (Physical playback through DAC/SPDIF)
@@ -927,6 +955,16 @@ if [ "$ACTION" = "status" ]; then
             AUDIO_FORMAT=$(echo "$STREAM_INFO" | grep "Format:" | tail -n 1 | awk '{print $2}')
         fi
     fi
+    if [ "$STREAM_STATUS" = "Idle / Standby" ] && [ -f "/proc/asound/card0/pcm4p/sub0/hw_params" ]; then
+        _spdif_hp=$(cat "/proc/asound/card0/pcm4p/sub0/hw_params" 2>/dev/null)
+        if [ -n "$_spdif_hp" ] && ! echo "$_spdif_hp" | grep -q "closed"; then
+            STREAM_STATUS="Playing (S/PDIF Active)"
+            _sp_r=$(echo "$_spdif_hp" | grep "^rate:" | awk '{print $2}')
+            _sp_f=$(echo "$_spdif_hp" | grep "^format:" | awk '{print $2}')
+            [ -n "$_sp_r" ] && SAMPLE_RATE="$_sp_r Hz"
+            [ -n "$_sp_f" ] && BIT_DEPTH="$_sp_f" && AUDIO_FORMAT="$_sp_f"
+        fi
+    fi
     
     detect_active_streaming
     AUDIO_MODE=""
@@ -1076,6 +1114,8 @@ if [ "$ACTION" = "status" ]; then
     fi
     STATUS_CPU_GOV=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || true)
     [ -z "$STATUS_CPU_GOV" ] && STATUS_CPU_GOV="unknown"
+    HAS_CPUFREQ=false
+    [ -d /sys/devices/system/cpu/cpu0/cpufreq ] && HAS_CPUFREQ=true
 
     STATUS_OUT_MODE="usb"
     if [ -f "$CONFIG_FILE" ]; then
@@ -1099,6 +1139,12 @@ if [ "$ACTION" = "status" ]; then
             1) STATUS_OUT_MODE="coax" ;;
             2) STATUS_OUT_MODE="opt" ;;
             3) STATUS_OUT_MODE="usb" ;;
+            4)
+                case "$STATUS_OUT_MODE" in
+                    coax|opt|spdif) ;;
+                    *) STATUS_OUT_MODE="coax" ;;
+                esac
+                ;;
         esac
     fi
     
@@ -1107,6 +1153,7 @@ if [ "$ACTION" = "status" ]; then
   "device": "$(json_escape "${PLATFORM_NAME:-FiiO SR11 ZenStream}")",
   "platform": "$(json_escape "${PLATFORM_ID:-fiio_sr11}")",
   "has_hdmi_audio": ${HAS_HDMI_AUDIO:-false},
+  "has_cpufreq": ${HAS_CPUFREQ:-false},
   "version": "v1.7.7",
   "ip": "$(json_escape "$IP")",
   "cpu_temp": "$(json_escape "$CPU_TEMP")",
@@ -1576,9 +1623,13 @@ if [ "$ACTION" = "album_detail" ]; then
         AR_ESC=$(echo "$ARTIST" | sed "s/'/''/g")
         
         FILTER="WHERE ALBUM = '$A_ESC'"
-        if [ -n "$ARTIST" ] && [ "$ARTIST" != "Various Artists" ] && [ "$ARTIST" != "Unknown Artist" ]; then
-            FILTER="$FILTER AND ARTIST = '$AR_ESC'"
-        fi
+        case "$ARTIST" in
+            ""|"Various Artists"|"Unknown Artist"|"Nhiều nghệ sĩ"|"Nhiều Nghệ Sĩ"|"Nghệ sĩ không rõ"|"Chưa rõ nghệ sĩ"|"V.A.")
+                ;;
+            *)
+                FILTER="$FILTER AND ARTIST = '$AR_ESC'"
+                ;;
+        esac
         
         /usr/bin/sqlite3 "$DB_PATH" "SELECT json_object(
             'album', '$A_ESC',
@@ -1852,17 +1903,17 @@ if [ "$ACTION" = "play_artist" ]; then
                 rm -f "$_Q_TMP" 2>/dev/null || true
             else
                 rm -f "$_Q_TMP" 2>/dev/null || true
-                echo '{"status": "error", "message": "Không thể phát danh sách bài hát của nghệ sĩ"}'
+                echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Failed to play artist tracks' 'Không thể phát danh sách bài hát của nghệ sĩ')")\"}"
                 exit 0
             fi
         else
-            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"player_unavailable\", \"message\": \"$(json_escape "$(msg_l 'Internal local player unavailable' 'Trình phát nội bộ không khả dụng')")\"}"
             exit 0
         fi
-        echo "{\"status\": \"ok\", \"message\": \"Đã nạp toàn bộ danh mục bài hát của ca sĩ vào hàng đợi!\", \"artist\": \"$(json_escape "$ARTIST")\"}"
+        echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Queued artist tracks' 'Đã nạp toàn bộ danh mục bài hát của ca sĩ vào hàng đợi!')")\", \"artist\": \"$(json_escape "$ARTIST")\"}"
         exit 0
     fi
-    echo "{\"status\": \"error\", \"message\": \"Không tìm thấy bài hát của ca sĩ\"}"
+    echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'No tracks found for artist' 'Không tìm thấy bài hát của ca sĩ')")\"}"
     exit 0
 fi
 
@@ -2510,7 +2561,24 @@ if [ "$ACTION" = "save_settings" ] || [ "$ACTION" = "save_fiio_config" ]; then
     [ "$SET_WIFI_PS" != "true" ] && SET_WIFI_PS="false"
     [ "$SET_RAM_PLAY" != "true" ] && SET_RAM_PLAY="false"
     
-    # Prepare candidate configuration
+    # Prepare candidate configuration (promote read-only /etc config to writable /usr/data)
+    if [ "$CONFIG_FILE" = "/etc/fiio_config.json" ] && [ ! -w "$CONFIG_FILE" ]; then
+        mkdir -p /usr/data/fiio/config 2>/dev/null || true
+        [ -f "$CONFIG_FILE" ] && [ ! -f /usr/data/fiio/config/fiio_config.json ] && cp -f "$CONFIG_FILE" /usr/data/fiio/config/fiio_config.json 2>/dev/null || true
+        CONFIG_FILE="/usr/data/fiio/config/fiio_config.json"
+    fi
+    SET_HOTSPOT_AUTO=$(get_param "hotspot_auto")
+    case "$SET_HOTSPOT_AUTO" in
+        true|1) SET_HOTSPOT_AUTO="true" ;;
+        false|0) SET_HOTSPOT_AUTO="false" ;;
+        *)
+            if grep -q '"hotspot_auto"[[:space:]]*:[[:space:]]*false' "$CONFIG_FILE" 2>/dev/null; then
+                SET_HOTSPOT_AUTO="false"
+            else
+                SET_HOTSPOT_AUTO="true"
+            fi
+            ;;
+    esac
     CANDIDATE_FILE="${CONFIG_FILE}.candidate.$$"
     LAST_GOOD_FILE="${CONFIG_FILE%.*}.last-good.json"
     
@@ -2527,8 +2595,9 @@ if [ "$ACTION" = "save_settings" ] || [ "$ACTION" = "save_fiio_config" ]; then
 
     if [ -n "$PAYLOAD" ]; then
         printf "%s\n" "$PAYLOAD" > "$CANDIDATE_FILE"
-        if [ "$CUR_WEB_AUTH" = "true" ] && ! grep -q '"web_auth"' "$CANDIDATE_FILE" 2>/dev/null && command -v "$PY_BIN" >/dev/null 2>&1; then
-            "$PY_BIN" -c '
+        if [ "$CUR_WEB_AUTH" = "true" ] && ! grep -q '"web_auth"' "$CANDIDATE_FILE" 2>/dev/null; then
+            if [ -n "$PY_BIN" ] && command -v "$PY_BIN" >/dev/null 2>&1; then
+                "$PY_BIN" -c '
 import json, sys
 p = sys.argv[1]
 with open(p, "r", encoding="utf-8") as f:
@@ -2538,6 +2607,10 @@ if isinstance(d, dict) and "web_auth" not in d:
     with open(p, "w", encoding="utf-8") as f:
         json.dump(d, f, indent=2)
 ' "$CANDIDATE_FILE" 2>/dev/null || true
+            else
+                _wa_tmp=$(tr -d '\r\n' < "$CANDIDATE_FILE" 2>/dev/null | sed 's/}[[:space:]]*$/,"web_auth":true}/')
+                [ -n "$_wa_tmp" ] && printf '%s\n' "$_wa_tmp" > "$CANDIDATE_FILE"
+            fi
         fi
     else
         cat <<EOF > "$CANDIDATE_FILE"
@@ -2566,7 +2639,7 @@ if isinstance(d, dict) and "web_auth" not in d:
   "wifi_power_save": $SET_WIFI_PS,
   "ram_playback": $SET_RAM_PLAY,
   "wifi_radio_policy": "$SET_WIFI_RADIO",
-  "hotspot_auto": true,
+  "hotspot_auto": $SET_HOTSPOT_AUTO,
   "web_auth": $SET_WEB_AUTH
 }
 EOF
@@ -2574,13 +2647,13 @@ EOF
 
     if [ -z "$CONFIG_VALIDATOR" ] || [ ! -f "$CONFIG_VALIDATOR" ]; then
         rm -f "$CANDIDATE_FILE"
-        echo '{"status": "error", "code": "CONFIG_VALIDATOR_UNAVAILABLE", "message": "Bộ xác thực cấu hình không khả dụng"}'
+        echo "{\"status\": \"error\", \"code\": \"CONFIG_VALIDATOR_UNAVAILABLE\", \"message\": \"$(json_escape "$(msg_l 'Configuration validator unavailable' 'Bộ xác thực cấu hình không khả dụng')")\"}"
         exit 0
     fi
 
     if [ -z "$APPLY_CONFIG_BIN" ] || [ ! -f "$APPLY_CONFIG_BIN" ]; then
         rm -f "$CANDIDATE_FILE"
-        echo '{"status": "error", "code": "APPLY_ENGINE_UNAVAILABLE", "message": "Tiến trình áp dụng cấu hình phần cứng không khả dụng"}'
+        echo "{\"status\": \"error\", \"code\": \"APPLY_ENGINE_UNAVAILABLE\", \"message\": \"$(json_escape "$(msg_l 'Hardware configuration apply engine unavailable' 'Tiến trình áp dụng cấu hình phần cứng không khả dụng')")\"}"
         exit 0
     fi
 
@@ -2591,18 +2664,8 @@ EOF
     fi
 
     if [ -n "$PY_BIN" ]; then
-        if [ -n "$PY_BIN" ]; then
-            VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
-            VALIDATION_RC=$?
-        else
-            if grep -q '{' "$CANDIDATE_FILE" 2>/dev/null && grep -q '}' "$CANDIDATE_FILE" 2>/dev/null && grep -q '"out_dev"' "$CANDIDATE_FILE" 2>/dev/null; then
-                VALIDATION_OUT=""
-                VALIDATION_RC=0
-            else
-                VALIDATION_OUT="Invalid JSON config payload"
-                VALIDATION_RC=1
-            fi
-        fi
+        VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
+        VALIDATION_RC=$?
     else
         # Embedded device without Python: validate JSON framing & expected config keys
         if grep -q '{' "$CANDIDATE_FILE" 2>/dev/null && grep -q '}' "$CANDIDATE_FILE" 2>/dev/null && grep -q '"out_dev"' "$CANDIDATE_FILE" 2>/dev/null; then
@@ -2617,7 +2680,7 @@ EOF
     if [ "$VALIDATION_RC" -ne 0 ]; then
         rm -f "$CANDIDATE_FILE" "$SNAPSHOT_FILE"
         ERR_MSG=$(echo "$VALIDATION_OUT" | tr '\n' ' ' | sed 's/"/\\"/g')
-        echo "{\"status\": \"error\", \"message\": \"Dữ liệu cấu hình không hợp lệ: $ERR_MSG\"}"
+        echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Invalid configuration data' 'Dữ liệu cấu hình không hợp lệ')"): $ERR_MSG\"}"
         exit 0
     fi
 
@@ -2629,9 +2692,13 @@ EOF
             cp -f "$SNAPSHOT_FILE" "$LAST_GOOD_FILE" 2>/dev/null || true
             rm -f "$SNAPSHOT_FILE"
         fi
-        mv -f "$CANDIDATE_FILE" "$CONFIG_FILE"
+        # Ensure persistent writable config directory exists on device
+        mkdir -p "$(dirname "$CONFIG_FILE")" 2>/dev/null || true
+        mv -f "$CANDIDATE_FILE" "$CONFIG_FILE" 2>/dev/null || cp -f "$CANDIDATE_FILE" /usr/data/fiio/config/fiio_config.json 2>/dev/null || true
+        rm -f "$CANDIDATE_FILE" 2>/dev/null || true
         chmod 644 "$CONFIG_FILE" 2>/dev/null || true
-        echo '{"status": "ok", "message": "Đã lưu và áp dụng toàn bộ cấu hình chuyên sâu UAPP thành công!"}'
+        rm -f /dev/shm/fiio_status_cache.json /tmp/fiio_status_cache.json 2>/dev/null || true
+        echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Audio tweaks saved and applied!' 'Đã lưu và áp dụng toàn bộ tinh chỉnh âm thanh thành công!')")\"}"
     else
         rm -f "$CANDIDATE_FILE"
         if [ -f "$SNAPSHOT_FILE" ]; then
@@ -2639,7 +2706,7 @@ EOF
             rm -f "$SNAPSHOT_FILE"
         fi
         ERR_MSG=$(echo "$APPLY_ERR" | tr '\n' ' ' | sed 's/"/\\"/g')
-        echo "{\"status\": \"error\", \"message\": \"Áp dụng cấu hình thất bại, đã giữ nguyên cấu hình an toàn trước đó: $ERR_MSG\"}"
+        echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Failed to apply tweaks; restored previous safe config' 'Áp dụng cấu hình thất bại, đã giữ nguyên cấu hình an toàn trước đó')"): $ERR_MSG\"}"
     fi
     exit 0
 fi
@@ -2687,16 +2754,16 @@ if [ "$ACTION" = "eject_usb" ]; then
     
     if [ "$UNMNT_OK" -eq 1 ]; then
         [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
-        rm -f /usr/data/fiio/counts.cache /dev/shm/counts.cache /tmp/counts.cache 2>/dev/null || true
+        rm -f /usr/data/fiio/counts.cache /dev/shm/counts.cache /tmp/counts.cache /dev/shm/fiio_status_cache.json /tmp/fiio_status_cache.json 2>/dev/null || true
         rm -f /tmp/udisk0 /tmp/udisk1 2>/dev/null || true
-        echo "{\"status\": \"ok\", \"message\": \"Đã flush database, đồng bộ dữ liệu và ngắt kết nối USB an toàn. Anh có thể rút ổ cứng.\"}"
+        echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Database flushed, synced, and USB storage safely ejected.' 'Đã flush database, đồng bộ dữ liệu và ngắt kết nối USB an toàn. Anh có thể rút ổ cứng.')")\"}"
     elif [ "$UNMNT_OK" -eq 2 ]; then
         [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
-        rm -f /usr/data/fiio/counts.cache /dev/shm/counts.cache /tmp/counts.cache 2>/dev/null || true
+        rm -f /usr/data/fiio/counts.cache /dev/shm/counts.cache /tmp/counts.cache /dev/shm/fiio_status_cache.json /tmp/fiio_status_cache.json 2>/dev/null || true
         rm -f /tmp/udisk0 /tmp/udisk1 2>/dev/null || true
-        echo "{\"status\": \"warn\", \"message\": \"Ổ cứng đang bận nhưng đã ngắt cưỡng bức (lazy unmount). Hãy đợi vài giây trước khi rút để tránh mất dữ liệu.\"}"
+        echo "{\"status\": \"warn\", \"message\": \"$(json_escape "$(msg_l 'Drive busy; lazy unmount forced. Wait a few seconds before unplugging.' 'Ổ cứng đang bận nhưng đã ngắt cưỡng bức (lazy unmount). Hãy đợi vài giây trước khi rút để tránh mất dữ liệu.')")\"}"
     else
-        echo "{\"status\": \"busy\", \"message\": \"Ổ cứng đang bận và có tiến trình đang truy cập. Vui lòng dừng phát nhạc hoặc sử dụng Buộc ngắt kết nối (Force Eject). KHÔNG rút ổ cứng ngay.\"}"
+        echo "{\"status\": \"busy\", \"message\": \"$(json_escape "$(msg_l 'USB storage is busy. Stop playback first or use Force Eject. Do NOT unplug immediately.' 'Ổ cứng đang bận và có tiến trình đang truy cập. Vui lòng dừng phát nhạc hoặc sử dụng Buộc ngắt kết nối (Force Eject). KHÔNG rút ổ cứng ngay.')")\"}"
     fi
     exit 0
 fi
@@ -2735,7 +2802,7 @@ if [ "$ACTION" = "rescan_library" ] || [ "$ACTION" = "rescan" ]; then
     echo "Content-Type: application/json"
     echo ""
     if [ -z "$USB_MOUNT" ] || [ ! -d "$USB_MOUNT" ]; then
-        echo "{\"status\": \"error\", \"message\": \"Chưa kết nối ổ cứng USB. Không thể quét thư viện.\"}"
+        echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'No USB storage connected; cannot scan library.' 'Chưa kết nối ổ cứng USB. Không thể quét thư viện.')")\"}"
         exit 0
     fi
     pkill -f "fiio-music-indexer" 2>/dev/null || true
@@ -2812,10 +2879,12 @@ fi
 if [ "$ACTION" = "restart_audio" ]; then
     echo "Content-Type: application/json"
     echo ""
-    killall mq_player 2>/dev/null
+    killall mq_player 2>/dev/null || true
     sleep 1
-    /usr/bin/mq_player &
-    echo "{\"status\": \"ok\", \"message\": \"Đã khởi động lại dịch vụ âm thanh FiiO SR11\"}"
+    if ! pidof mq_ui >/dev/null 2>&1; then
+        /usr/bin/mq_player >/dev/null 2>&1 &
+    fi
+    echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Restarted FiiO SR11 audio service' 'Đã khởi động lại dịch vụ âm thanh FiiO SR11')")\"}"
     exit 0
 fi
 
@@ -2963,17 +3032,17 @@ if [ "$ACTION" = "play_folder" ]; then
                 rm -f "$_Q_TMP" 2>/dev/null || true
             else
                 rm -f "$_Q_TMP" 2>/dev/null || true
-                echo '{"status": "error", "message": "Không tìm thấy tệp nhạc hợp lệ trong thư mục"}'
+                echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'No valid audio files found in folder' 'Không tìm thấy tệp nhạc hợp lệ trong thư mục')")\"}"
                 exit 0
             fi
         else
-            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"player_unavailable\", \"message\": \"$(json_escape "$(msg_l 'Internal local player unavailable' 'Trình phát nội bộ không khả dụng')")\"}"
             exit 0
         fi
-        echo "{\"status\": \"ok\", \"message\": \"Đã nạp toàn bộ thư mục vào danh sách phát!\", \"dir\": \"$(json_escape "$DIR_PATH")\"}"
+        echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Queued folder tracks' 'Đã nạp toàn bộ thư mục vào danh sách phát!')")\", \"dir\": \"$(json_escape "$DIR_PATH")\"}"
         exit 0
     fi
-    echo "{\"status\": \"error\", \"message\": \"Thư mục không tồn tại hoặc không hợp lệ.\"}"
+    echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Folder does not exist or is invalid' 'Thư mục không tồn tại hoặc không hợp lệ.')")\"}"
     exit 0
 fi
 
@@ -3034,11 +3103,11 @@ if [ "$ACTION" = "play_track" ]; then
                 rm -f "$_Q_TMP" 2>/dev/null || true
             else
                 rm -f "$_Q_TMP" 2>/dev/null || true
-                echo '{"status": "error", "message": "Không thể phát tệp nhạc đã chọn"}'
+                echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Failed to play selected track' 'Không thể phát tệp nhạc đã chọn')")\"}"
                 exit 0
             fi
         else
-            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"player_unavailable\", \"message\": \"$(json_escape "$(msg_l 'Internal local player unavailable' 'Trình phát nội bộ không khả dụng')")\"}"
             exit 0
         fi
         
@@ -3075,11 +3144,11 @@ if [ "$ACTION" = "play_album" ]; then
                 rm -f "$_Q_TMP" 2>/dev/null || true
             else
                 rm -f "$_Q_TMP" 2>/dev/null || true
-                echo '{"status": "error", "message": "Không tìm thấy bài hát hợp lệ trong album"}'
+                echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'No playable tracks found in album' 'Không tìm thấy bài hát hợp lệ trong album')")\"}"
                 exit 0
             fi
         else
-            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"player_unavailable\", \"message\": \"$(json_escape "$(msg_l 'Internal local player unavailable' 'Trình phát nội bộ không khả dụng')")\"}"
             exit 0
         fi
         echo "{\"status\": \"ok\", \"message\": \"Playing album $(json_escape "$ALBUM")\"}"
@@ -3147,9 +3216,9 @@ if [ "$ACTION" = "player_status" ]; then
         CUR_TITLE="$EXT_DISP_NAME"
         CUR_ARTIST="$EXT_SOURCE"
         CUR_ALBUM="$EXT_FORMAT"
-    elif [ "$HW_MODE" -ne 1 ]; then
+    elif [ "${PS_WM_ID:-$HW_MODE}" != "1" ]; then
         CUR_REL_FILE=""
-        case "$HW_MODE" in
+        case "${PS_WM_ID:-$HW_MODE}" in
             5)
                 CUR_TITLE="Apple AirPlay Receiver"
                 CUR_ARTIST="Ready (AirPlay Standby)"
@@ -3163,6 +3232,21 @@ if [ "$ACTION" = "player_status" ]; then
             6)
                 CUR_TITLE="Roon Ready Endpoint"
                 CUR_ARTIST="Ready (Roon Standby)"
+                CUR_ALBUM="FiiO ZenStream Bit-Perfect"
+                ;;
+            8)
+                CUR_TITLE="HQPlayer NAA Receiver"
+                CUR_ARTIST="Ready (NAA Port 43210)"
+                CUR_ALBUM="Signalyst Network Audio Adapter"
+                ;;
+            9)
+                CUR_TITLE="Squeezelite / LMS Receiver"
+                CUR_ARTIST="Ready (Lyrion / SlimProto)"
+                CUR_ALBUM="FiiO ZenStream Bit-Perfect"
+                ;;
+            11)
+                CUR_TITLE="Multi-Protocol Mixer (MIX)"
+                CUR_ARTIST="Ready (DLNA / AirPlay / Roon)"
                 CUR_ALBUM="FiiO ZenStream Bit-Perfect"
                 ;;
         esac
@@ -3365,7 +3449,7 @@ if [ "$ACTION" = "play_control" ] || [ "$ACTION" = "player_cmd" ]; then
     CMD=$(get_param "cmd")
     if ! command -v mpc >/dev/null 2>&1; then
         if [ -z "$LOCAL_PLAYER" ]; then
-            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"player_unavailable\", \"message\": \"$(json_escape "$(msg_l 'Internal local player unavailable' 'Trình phát nội bộ không khả dụng')")\"}"
             exit 0
         fi
         case "$CMD" in
@@ -3787,38 +3871,68 @@ EOF
                 load_canonical_dac
                 if [ "$CANONICAL_DAC_PRESENT" = "true" ]; then
                     _out_ok=1
-                    echo "{\"status\": \"ok\", \"mode\": \"usb\", \"device\": \"$(json_escape "${DAC_ALSA_DEV:-plughw:1,0}")\", \"message\": \"Đã chuyển sang ngõ xuất USB DAC Bit-Perfect\"}"
+                    _m_usb=$(msg_l "Switched output to USB DAC (Bit-Perfect)" "Đã chuyển sang ngõ xuất USB DAC Bit-Perfect")
+                    echo "{\"status\": \"ok\", \"mode\": \"usb\", \"device\": \"$(json_escape "${DAC_ALSA_DEV:-plughw:1,0}")\", \"message\": \"$(json_escape "$_m_usb")\"}"
                 else
-                    echo '{"status": "error", "mode": "usb", "message": "Chưa kết nối USB DAC hoặc ngõ xuất USB chưa sẵn sàng"}'
+                    _m_nousb=$(msg_l "USB DAC not connected or not ready" "Chưa kết nối USB DAC hoặc ngõ xuất USB chưa sẵn sàng")
+                    echo "{\"status\": \"error\", \"mode\": \"usb\", \"message\": \"$(json_escape "$_m_nousb")\"}"
                 fi
                 ;;
             coax|opt|spdif|internal|hdmi)
                 _out_ok=1
-                echo "{\"status\": \"ok\", \"mode\": \"$DEV\", \"message\": \"Đã chuyển sang ngõ xuất kỹ thuật số ($DEV)\"}"
+                _m_spdif=$(msg_l "Switched digital output to S/PDIF ($DEV)" "Đã chuyển sang ngõ xuất kỹ thuật số S/PDIF ($DEV)")
+                echo "{\"status\": \"ok\", \"mode\": \"$DEV\", \"device\": \"hw:0,4\", \"message\": \"$(json_escape "$_m_spdif")\"}"
                 ;;
             both)
-                echo '{"status": "error", "mode": "both", "message": "FiiO SR11 chỉ hỗ trợ chọn 1 ngõ ra số tại một thời điểm (USB / Coaxial / Optical)"}'
+                _m_both=$(msg_l "FiiO SR11 supports only 1 digital output at a time (USB / Coaxial / Optical)" "FiiO SR11 chỉ hỗ trợ chọn 1 ngõ ra số tại một thời điểm (USB / Coaxial / Optical)")
+                echo "{\"status\": \"error\", \"mode\": \"both\", \"message\": \"$(json_escape "$_m_both")\"}"
                 ;;
             *)
                 echo '{"status": "error", "message": "Invalid output dev"}'
                 ;;
         esac
-        if [ "$_out_ok" -eq 1 ] && [ -f "$CONFIG_FILE" ]; then
-            sed 's/\("out_dev"[ \t]*:[ \t]*"\)[^"]*"/\1'"$DEV"'"/' "$CONFIG_FILE" > "${CONFIG_FILE}.tmp.$$" 2>/dev/null && \
-                mv -f "${CONFIG_FILE}.tmp.$$" "$CONFIG_FILE" 2>/dev/null || rm -f "${CONFIG_FILE}.tmp.$$" 2>/dev/null
+        if [ "$_out_ok" -eq 1 ]; then
+            if [ "$CONFIG_FILE" = "/etc/fiio_config.json" ] && [ -d "/usr/data/fiio" ] && [ ! -s /usr/data/fiio/config/fiio_config.json ] && [ -f /etc/fiio_config.json ]; then
+                mkdir -p /usr/data/fiio/config 2>/dev/null || true
+                cp -f /etc/fiio_config.json /usr/data/fiio/config/fiio_config.json 2>/dev/null && CONFIG_FILE=/usr/data/fiio/config/fiio_config.json
+            fi
+            if [ -f "$CONFIG_FILE" ]; then
+                sed 's/\("out_dev"[ \t]*:[ \t]*"\)[^"]*"/\1'"$DEV"'"/' "$CONFIG_FILE" > "${CONFIG_FILE}.tmp.$$" 2>/dev/null && \
+                    mv -f "${CONFIG_FILE}.tmp.$$" "$CONFIG_FILE" 2>/dev/null || rm -f "${CONFIG_FILE}.tmp.$$" 2>/dev/null
+            fi
         fi
     fi
 
-    # Update FiiO Hardware SQLite sysconfig.db for LCD front panel sync ONLY on valid output change
-    if [ "${_out_ok:-0}" -eq 1 ] && [ -f "/usr/data/fiio/db/sysconfig.db" ] && command -v sqlite3 >/dev/null 2>&1; then
-        if [ "$DEV" = "usb" ]; then
-            sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET OUT_DEV = 3 WHERE ID = 1;" 2>/dev/null || true
-        elif [ "$DEV" = "coax" ] || [ "$DEV" = "spdif" ] || [ "$DEV" = "internal" ]; then
-            sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET OUT_DEV = 1 WHERE ID = 1;" 2>/dev/null || true
-        elif [ "$DEV" = "opt" ]; then
-            sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET OUT_DEV = 2 WHERE ID = 1;" 2>/dev/null || true
+    # Update FiiO Hardware SQLite sysconfig.db & ALSA S/PDIF mux on valid output change
+    if [ "${_out_ok:-0}" -eq 1 ]; then
+        _sysdb="${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}"
+        if [ -f "$_sysdb" ] && command -v sqlite3 >/dev/null 2>&1; then
+            if [ "$DEV" = "usb" ]; then
+                sqlite3 "$_sysdb" "UPDATE SYSCONFIG SET OUT_DEV = 3 WHERE ID = 1;" 2>/dev/null || true
+            else
+                sqlite3 "$_sysdb" "UPDATE SYSCONFIG SET OUT_DEV = 4 WHERE ID = 1;" 2>/dev/null || true
+                command -v amixer >/dev/null 2>&1 && amixer -c 0 cset numid=19 13 >/dev/null 2>&1 || true
+            fi
         fi
-        [ -x /usr/local/bin/fiio-sr11-display.sh ] && /usr/local/bin/fiio-sr11-display.sh sync </dev/null >/dev/null 2>&1 &
+        # Recycle active streaming backend asynchronously so new output takes effect immediately
+        if [ -f "/usr/data/fiio/db/sysconfig.db" ] || pidof naa-sr11d >/dev/null 2>&1 || pidof squeezelite >/dev/null 2>&1; then
+            (
+                [ -x /usr/data/fiio/scripts/airplay-detect-dac.sh ] && /usr/data/fiio/scripts/airplay-detect-dac.sh >/dev/null 2>&1 || true
+                if pidof naa-sr11d >/dev/null 2>&1; then
+                    for _nb in /usr/local/bin/fiio-naa-backend.sh /usr/data/fiio/scripts/fiio-naa-backend.sh; do
+                        [ -x "$_nb" ] && { "$_nb" restart >/dev/null 2>&1 || true; break; }
+                    done
+                elif pidof squeezelite >/dev/null 2>&1; then
+                    for _sb in /usr/local/bin/fiio-squeezelite-backend.sh /usr/data/fiio/scripts/fiio-squeezelite-backend.sh; do
+                        [ -x "$_sb" ] && { "$_sb" restart >/dev/null 2>&1 || true; break; }
+                    done
+                elif pidof shairport-sync >/dev/null 2>&1; then
+                    killall shairport-sync avahi-publish-service 2>/dev/null || true
+                fi
+                pidof mq_player >/dev/null 2>&1 && killall mq_player 2>/dev/null || true
+                [ -x /usr/local/bin/fiio-sr11-display.sh ] && /usr/local/bin/fiio-sr11-display.sh sync >/dev/null 2>&1 || true
+            ) </dev/null >/dev/null 2>&1 &
+        fi
     fi
     # Restart local USB player onto the newly selected ALSA device if currently playing
     if [ "${_out_ok:-0}" -eq 1 ] && ! command -v mpc >/dev/null 2>&1 && [ -n "$LOCAL_PLAYER" ]; then
@@ -3828,6 +3942,7 @@ EOF
             "$LOCAL_PLAYER" resume </dev/null >/dev/null 2>&1 || true
         fi
     fi
+    rm -f /dev/shm/fiio_status_cache.json /tmp/fiio_status_cache.json 2>/dev/null || true
     exit 0
 fi
 
@@ -3863,12 +3978,22 @@ EOF
     else
         load_canonical_dac
         MODE="usb"
+        if [ -f "$CONFIG_FILE" ]; then
+            _cfg_o=$(grep -oE '"out_dev"[[:space:]]*:[[:space:]]*"[a-z_]+"' "$CONFIG_FILE" 2>/dev/null | head -n1 | cut -d'"' -f4)
+            [ -n "$_cfg_o" ] && MODE="$_cfg_o"
+        fi
         [ -f "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" ] && command -v sqlite3 >/dev/null 2>&1 && {
             _out_id=$(sqlite3 "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" 'SELECT OUT_DEV FROM SYSCONFIG WHERE ID=1;' 2>/dev/null)
             case "$_out_id" in
                 1) MODE="coax" ;;
                 2) MODE="opt" ;;
                 3) MODE="usb" ;;
+                4)
+                    case "$MODE" in
+                        coax|opt|spdif) ;;
+                        *) MODE="coax" ;;
+                    esac
+                    ;;
             esac
         }
         USB_STATE="disabled"
@@ -3884,7 +4009,8 @@ if [ "$ACTION" = "set_hdmi_mode" ]; then
     echo "Content-Type: application/json"
     echo ""
     if [ "$HAS_HDMI_AUDIO" != "true" ]; then
-        echo '{"status": "error", "code": "not_supported", "message": "Platform này không có ngõ xuất HDMI — điều khiển HDMI bị vô hiệu"}'
+        _m_nohdmi=$(msg_l "HDMI audio output is not supported on this platform" "Platform này không có ngõ xuất HDMI — điều khiển HDMI bị vô hiệu")
+        echo "{\"status\": \"error\", \"code\": \"not_supported\", \"message\": \"$(json_escape "$_m_nohdmi")\"}"
         exit 0
     fi
     MODE=$(get_param "mode")
@@ -4044,13 +4170,14 @@ if [ "$ACTION" = "set_work_mode" ]; then
             MODE_NAME="Squeezelite / LMS Streaming"
             ;;
         *)
-            echo '{"status": "error", "message": "Chế độ không hợp lệ"}'
+            _m_bad=$(msg_l "Invalid work mode" "Chế độ không hợp lệ")
+            echo "{\"status\": \"error\", \"message\": \"$(json_escape "$_m_bad")\"}"
             exit 0
             ;;
     esac
     
     # LCD burst label target: captured BEFORE the vendor remap below so the
-    # 5s AirPlay burst draws AIRPLAY (the post-remap TARGET_ID=1 would draw
+    # AirPlay burst draws AIRPLAY (the post-remap TARGET_ID=1 would draw
     # the wrong " LOCAL " label).
     LCD_TARGET=$TARGET_ID
     # Modern AirPlay is the standalone shairport-sync receiver (watchdog-kept,
@@ -4070,16 +4197,6 @@ if [ "$ACTION" = "set_work_mode" ]; then
     zs_apply_mode() {
     echo "$MODE_SEQ" > "$MODE_BUSY_FILE" 2>/dev/null || true
     trap '[ "$(cat "$MODE_BUSY_FILE" 2>/dev/null)" = "$MODE_SEQ" ] && rm -f "$MODE_BUSY_FILE" 2>/dev/null || true' EXIT
-    # Persist the owner's mode choice for ALL modes — the watchdog treats this
-    # file (with the sysconfig DB) as authoritative and must never resurrect
-    # NAA against the owner's explicit switch (2026-11-08 recurrence).
-    # F1 fix (audit 2026-11-15): switch on the RAW request mode. The old
-    # "$MODE:$TARGET_ID" form never matched its bare-number branches
-    # ("naa:8" vs `8)`), so every non-airplay switch fell through to the
-    # cleanup branch, deleted audio_mode, and the first-boot seed re-asserted
-    # "naa" on the next reboot ("device keeps reverting to NAA"). Switching on
-    # $MODE (not TARGET_ID) also survives the AirPlay vendor remap
-    # (TARGET_ID 5 -> 1 below): the owner still chose AirPlay.
     AUDIO_MODE_FILE="/usr/data/fiio/audio_mode"
     [ ! -d "/usr/data/fiio" ] && AUDIO_MODE_FILE="/tmp/audio_mode"
     mkdir -p /usr/data/fiio 2>/dev/null || true
@@ -4097,14 +4214,50 @@ if [ "$ACTION" = "set_work_mode" ]; then
     # Stale-worker checkpoint: a newer mode switch supersedes this worker.
     MODE_SEQ_FILE="${MODE_SEQ_FILE:-/dev/shm/.mode_apply_gen}"
     mode_seq_check() {
-        # no-op when the sequence file is unavailable (test envs) — on the
-        # device /dev/shm always exists so the check is live there.
         [ -n "$MODE_SEQ" ] && [ -f "$MODE_SEQ_FILE" ] || return 0
         [ "$(cat "$MODE_SEQ_FILE" 2>/dev/null)" = "$MODE_SEQ" ] && return 0
         echo "[MODE] superseded by a newer switch - aborting stale apply" > /dev/kmsg 2>/dev/null || true
         exit 0
     }
     mode_seq_check
+
+    # 0a. Update SYSCONFIG.WORK_MODE immediately BEFORE daemon teardown so mq_ui
+    # and the front LCD update promptly. Custom engines (8=naa, 9=squeezelite)
+    # BOTH map to vendor WORK_MODE=11 (MIX/idle) because stock mq_ui only accepts
+    # (1,2,4,5,6,11) — writing 9 to SYSCONFIG caused mq_ui to hang/crash-loop.
+    DB_FILE="/usr/data/fiio/db/sysconfig.db"
+    SQLITE_BIN="sqlite3"
+    [ -x /usr/data/bin/sqlite3 ] && SQLITE_BIN="/usr/data/bin/sqlite3"
+    [ -x /usr/bin/sqlite3 ] && SQLITE_BIN="/usr/bin/sqlite3"
+    if [ -f "$DB_FILE" ] && command -v "$SQLITE_BIN" >/dev/null 2>&1; then
+        HW_WM="$TARGET_ID"
+        case "$TARGET_ID" in
+            8|9) HW_WM=11 ;;
+        esac
+        "$SQLITE_BIN" "$DB_FILE" "UPDATE SYSCONFIG SET WORK_MODE = $HW_WM WHERE ID = 1;" 2>/dev/null || true
+    fi
+
+    # 0b. Immediately trigger front LCD label burst so mobile switches reflect on the screen right away
+    LCD_LABEL=""
+    case "${LCD_TARGET:-$TARGET_ID}" in
+        1) LCD_LABEL=" LOCAL " ;;
+        2) LCD_LABEL="  BT   " ;;
+        4) LCD_LABEL=" DLNA  " ;;
+        5) LCD_LABEL="AIRPLAY" ;;
+        6) LCD_LABEL=" ROON  " ;;
+        8) LCD_LABEL="  NAA  " ;;
+        9) LCD_LABEL="  LMS  " ;;
+    esac
+    if [ -n "$LCD_LABEL" ] && [ -x /usr/data/bin/lcd_label ]; then
+        (
+            _i=0
+            while [ "$_i" -lt 20 ]; do
+                /usr/data/bin/lcd_label "$LCD_LABEL" /dev/aip_ioctl >/dev/null 2>&1
+                sleep 0.25
+                _i=$((_i + 1))
+            done
+        ) </dev/null >/dev/null 2>&1 &
+    fi
 
     # Locate backend supervisor scripts
     NAA_BACKEND=""
@@ -4121,43 +4274,63 @@ if [ "$ACTION" = "set_work_mode" ]; then
         "$LOCAL_PLAYER" stop >/dev/null 2>&1 || true
     fi
 
+    # Clear stale external-stream banner when entering non-NAA/non-LMS modes unless AirPlay :5050 is active
+    [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
+    case "$TARGET_ID" in
+        8|9) : ;;
+        *)
+            if ! netstat -tn 2>/dev/null | grep -q ":5050[[:space:]].*ESTABLISHED"; then
+                _ap_shm="/dev/shm/fiio_active_stream.json"
+                [ -f "$_ap_shm" ] && { echo '{"active": false}' > "$_ap_shm" 2>/dev/null || true; rm -f "$_ap_shm" 2>/dev/null || true; }
+                [ -e /tmp/fiio_active_stream.json ] && rm -f /tmp/fiio_active_stream.json 2>/dev/null || true
+            fi
+            ;;
+    esac
+
+    # Recycle mq_player BEFORE starting custom daemons (NAA/Squeezelite) so mq_player
+    # releases USB DAC ALSA handles & completes any vendor network reset prior to startup.
+    if command -v killall >/dev/null 2>&1 && { [ -x /usr/bin/mq_player ] || [ -x /usr/data/fiio/player/mq_player ]; }; then
+        killall mq_player 2>/dev/null || true
+        if ! pidof mq_ui >/dev/null 2>&1; then
+            _mqw=0
+            while [ "$_mqw" -lt 3 ] && ! pidof mq_player >/dev/null 2>&1; do
+                sleep 0.4
+                _mqw=$((_mqw + 1))
+            done
+            pidof mq_player >/dev/null 2>&1 || /usr/bin/mq_player >/dev/null 2>&1 &
+        fi
+    fi
+    rm -f /dev/shm/fiio_status_cache.json /tmp/fiio_status_cache.json 2>/dev/null || true
+
+    # Restore Ethernet DHCP immediately if mq_player cycle tore down eth1
+    for _eif in eth1 eth0; do
+        if [ -r "/sys/class/net/$_eif/carrier" ] && [ "$(cat "/sys/class/net/$_eif/carrier" 2>/dev/null)" = "1" ]; then
+            if ! ifconfig "$_eif" 2>/dev/null | grep -q "inet addr:"; then
+                ifconfig "$_eif" up 2>/dev/null || true
+                udhcpc -i "$_eif" -x hostname:FIIO_SR11 -n -t 3 -T 1 >/dev/null 2>&1 &
+            fi
+        fi
+    done
+
+    mode_seq_check
+
     if [ "$TARGET_ID" = "8" ]; then
-        # 1. Stop conflicting LMS / Squeezelite backend
         [ -n "$SQUEEZE_BACKEND" ] && "$SQUEEZE_BACKEND" stop >/dev/null 2>&1 || true
-        # N99: supersede gate BEFORE touching the new engine (spec Z3.2 — a
-        # worker superseded during the stop must not start the OLD intent)
         mode_seq_check
-        # N20: verify the stop actually landed before starting the new engine
-        # (bounded 2s — vendor-managed engines may respawn; never hang)
         _stopwait=0
         while [ "$_stopwait" -lt 20 ] && pidof squeezelite >/dev/null 2>&1; do
             sleep 0.1
             _stopwait=$((_stopwait + 1))
         done
 
-        # 2. Start NAA backend
         if [ -n "$NAA_BACKEND" ]; then
             "$NAA_BACKEND" start >/dev/null 2>&1 || true
         elif [ "$NAA_MOCK_SUCCESS" != "1" ]; then
-            cat <<EOJ
-{
-  "status": "error",
-  "code": "NAA_START_FAILED",
-  "message": "Không tìm thấy fiio-naa-backend.sh trên hệ thống"
-}
-EOJ
-            if [ "$MODE_ASYNC" = "1" ]; then
-                # async: the success JSON is already on the wire - fall
-                # through so persistence/DB still record the owner's mode
-                # choice even when this engine fails to start (2026-11-15:
-                # squeezelite-without-binary silently skipped persistence).
-                echo "[MODE] engine start failed - persistence continues" > /dev/kmsg 2>/dev/null || true
-            else
-                exit 0
-            fi
+            _m_nna=$(msg_l "fiio-naa-backend.sh not found" "Không tìm thấy fiio-naa-backend.sh trên hệ thống")
+            echo "{\"status\": \"error\", \"code\": \"NAA_START_FAILED\", \"message\": \"$(json_escape "$_m_nna")\"}"
+            [ "$MODE_ASYNC" = "1" ] || exit 0
         fi
 
-        # 3. Verify daemon is alive AND port 43210 is open
         NAA_RUNNING=false
         if [ "$NAA_MOCK_SUCCESS" = "1" ]; then
             NAA_RUNNING=true
@@ -4173,59 +4346,28 @@ EOJ
         fi
 
         if [ "$NAA_RUNNING" != "true" ]; then
-            cat <<EOJ
-{
-  "status": "error",
-  "code": "NAA_START_FAILED",
-  "message": "Không thể khởi động daemon NAA trên cổng 43210"
-}
-EOJ
-            if [ "$MODE_ASYNC" = "1" ]; then
-                # async: the success JSON is already on the wire - fall
-                # through so persistence/DB still record the owner's mode
-                # choice even when this engine fails to start (2026-11-15:
-                # squeezelite-without-binary silently skipped persistence).
-                echo "[MODE] engine start failed - persistence continues" > /dev/kmsg 2>/dev/null || true
-            else
-                exit 0
-            fi
+            _m_naf=$(msg_l "Failed to start NAA daemon on port 43210" "Không thể khởi động daemon NAA trên cổng 43210")
+            echo "{\"status\": \"error\", \"code\": \"NAA_START_FAILED\", \"message\": \"$(json_escape "$_m_naf")\"}"
+            [ "$MODE_ASYNC" = "1" ] || exit 0
         fi
 
     elif [ "$TARGET_ID" = "9" ]; then
-        # 1. Stop conflicting NAA backend
         [ -n "$NAA_BACKEND" ] && "$NAA_BACKEND" stop >/dev/null 2>&1 || true
-        # N99: supersede gate BEFORE touching the new engine (spec Z3.2)
         mode_seq_check
-        # N20: verify the NAA daemon actually stopped (bounded 2s)
         _stopwait=0
         while [ "$_stopwait" -lt 20 ] && pidof naa-sr11d >/dev/null 2>&1; do
             sleep 0.1
             _stopwait=$((_stopwait + 1))
         done
 
-        # 2. Start Squeezelite backend
         if [ -n "$SQUEEZE_BACKEND" ]; then
             "$SQUEEZE_BACKEND" start >/dev/null 2>&1 || true
         elif [ "$SQUEEZE_MOCK_SUCCESS" != "1" ]; then
-            cat <<EOJ
-{
-  "status": "error",
-  "code": "SQUEEZELITE_START_FAILED",
-  "message": "Không tìm thấy fiio-squeezelite-backend.sh trên hệ thống"
-}
-EOJ
-            if [ "$MODE_ASYNC" = "1" ]; then
-                # async: the success JSON is already on the wire - fall
-                # through so persistence/DB still record the owner's mode
-                # choice even when this engine fails to start (2026-11-15:
-                # squeezelite-without-binary silently skipped persistence).
-                echo "[MODE] engine start failed - persistence continues" > /dev/kmsg 2>/dev/null || true
-            else
-                exit 0
-            fi
+            _m_nsq=$(msg_l "fiio-squeezelite-backend.sh not found" "Không tìm thấy fiio-squeezelite-backend.sh trên hệ thống")
+            echo "{\"status\": \"error\", \"code\": \"SQUEEZELITE_START_FAILED\", \"message\": \"$(json_escape "$_m_nsq")\"}"
+            [ "$MODE_ASYNC" = "1" ] || exit 0
         fi
 
-        # 3. Verify Squeezelite is active
         SQ_RUNNING=false
         if [ "$SQUEEZE_MOCK_SUCCESS" = "1" ]; then
             SQ_RUNNING=true
@@ -4240,31 +4382,15 @@ EOJ
         fi
 
         if [ "$SQ_RUNNING" != "true" ]; then
-            cat <<EOJ
-{
-  "status": "error",
-  "code": "SQUEEZELITE_START_FAILED",
-  "message": "Không thể khởi động Squeezelite LMS daemon"
-}
-EOJ
-            if [ "$MODE_ASYNC" = "1" ]; then
-                # async: the success JSON is already on the wire - fall
-                # through so persistence/DB still record the owner's mode
-                # choice even when this engine fails to start (2026-11-15:
-                # squeezelite-without-binary silently skipped persistence).
-                echo "[MODE] engine start failed - persistence continues" > /dev/kmsg 2>/dev/null || true
-            else
-                exit 0
-            fi
+            _m_sqf=$(msg_l "Failed to start Squeezelite LMS daemon" "Không thể khởi động Squeezelite LMS daemon")
+            echo "{\"status\": \"error\", \"code\": \"SQUEEZELITE_START_FAILED\", \"message\": \"$(json_escape "$_m_sqf")\"}"
+            [ "$MODE_ASYNC" = "1" ] || exit 0
         fi
 
     else
-        # Stop NAA and Squeezelite backends when switching back to normal modes
         [ -n "$NAA_BACKEND" ] && "$NAA_BACKEND" stop >/dev/null 2>&1 || true
         [ -n "$SQUEEZE_BACKEND" ] && "$SQUEEZE_BACKEND" stop >/dev/null 2>&1 || true
-        # N99: supersede gate after the stops, before any vendor-stack work
         mode_seq_check
-        # N20: verify both custom engines actually stopped (bounded 2s)
         _stopwait=0
         while [ "$_stopwait" -lt 20 ] && { pidof naa-sr11d >/dev/null 2>&1 || pidof squeezelite >/dev/null 2>&1; }; do
             sleep 0.1
@@ -4272,66 +4398,14 @@ EOJ
         done
     fi
 
-
     mode_seq_check
 
-    DB_FILE="/usr/data/fiio/db/sysconfig.db"
-    SQLITE_BIN="sqlite3"
-    [ -x /usr/data/bin/sqlite3 ] && SQLITE_BIN="/usr/data/bin/sqlite3"
-    [ -x /usr/bin/sqlite3 ] && SQLITE_BIN="/usr/bin/sqlite3"
-    if [ -f "$DB_FILE" ] && command -v "$SQLITE_BIN" >/dev/null 2>&1; then
-        HW_WM="$TARGET_ID"
-        [ "$TARGET_ID" = "8" ] && HW_WM=11
-        # 2026-11-15: squeezelite now uses the VENDOR native mode (9) — the
-        # vendor spawns/manages its own squeezelite engine AND the LCD shows
-        # the native label. The old 9->11 mapping was for the custom binary
-        # that never shipped, and made the LCD show the patched "NAA" label
-        # in squeezelite mode (owner report: "LCD luon hien NAA").
-        # [ "$TARGET_ID" = "9" ] && HW_WM=11
-        "$SQLITE_BIN" "$DB_FILE" "UPDATE SYSCONFIG SET WORK_MODE = $HW_WM WHERE ID = 1;" 2>/dev/null || true
-    fi
-    
-    mode_seq_check
-
-    # Restart FiiO player subsystem to apply hardware mode immediately without breaking front UI
-    [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
-    # Clear stale external-stream banner when entering non-NAA/non-LMS modes unless AirPlay :5050 is active
-    case "$TARGET_ID" in
-        8|9) : ;;
-        *)
-            if ! netstat -tn 2>/dev/null | grep -q ":5050[[:space:]].*ESTABLISHED"; then
-                _ap_shm="/dev/shm/fiio_active_stream.json"
-                [ -f "$_ap_shm" ] && { echo '{"active": false}' > "$_ap_shm" 2>/dev/null || true; rm -f "$_ap_shm" 2>/dev/null || true; }
-                [ -e /tmp/fiio_active_stream.json ] && rm -f /tmp/fiio_active_stream.json 2>/dev/null || true
-            fi
-            ;;
-    esac
-    # Keep mq_player + mq_ui front panel synchronized for every mode: when entering
-    # NAA (8 -> HW_WM 11) from Roon/AirPlay/DLNA, recycling mq_player stops the
-    # old Roon RAAT / DLNA server and switches mq_ui's LCD to NAA (WORK_MODE=11).
-    if command -v killall >/dev/null 2>&1 && { [ -x /usr/bin/mq_player ] || [ -x /usr/data/fiio/player/mq_player ]; }; then
-        killall mq_player 2>/dev/null || true
-        # Let mq_ui respawn its own mq_player first so mq_ui keeps valid IPC;
-        # only spawn directly if mq_ui isn't running or didn't respawn within 1.5s.
-        _mqw=0
-        while [ "$_mqw" -lt 3 ] && ! pidof mq_player >/dev/null 2>&1; do
-            sleep 0.5
-            _mqw=$((_mqw + 1))
-        done
-        pidof mq_player >/dev/null 2>&1 || /usr/bin/mq_player >/dev/null 2>&1 &
-    fi
-
-    # N22: an AirPlay switch used to just write audio_mode and rely on the
-    # watchdog cycle — the UI's engine-truth poll then false-errored (N104)
-    # until the watchdog healed. Bring the receiver up NOW and verify bounded.
     case "$MODE" in
         airplay|spotify|pure_airplay|pure_spotify)
             if ! pidof shairport-sync >/dev/null 2>&1; then
-                # Regenerate the receiver config for the CURRENT DAC first
                 [ -x /usr/data/fiio/scripts/airplay-detect-dac.sh ] && \
                     /usr/data/fiio/scripts/airplay-detect-dac.sh >/dev/null 2>&1 || true
                 if [ -x /usr/data/bin/shairport-sync ]; then
-                    # Mirror the watchdog spawn exactly (same ALSA conf, detached)
                     killall avahi-publish-service 2>/dev/null || true
                     ALSA_CONFIG_PATH=/usr/data/etc/alsa_min.conf \
                         setsid /usr/data/bin/shairport-sync >/tmp/aps.log 2>&1 </dev/null &
@@ -4349,33 +4423,6 @@ EOJ
     esac
 
     mode_seq_check
-
-    # Front LCD label sync: burst-draw the new mode on the 7-char line for ~5s
-    # via the vendor aip_ioctl protocol (font extracted from mq_ui). mq_ui
-    # periodically redraws its main screen, so a single frame would be
-    # overwritten — the burst guarantees the user SEES the mode change signal,
-    # then mq_ui resumes its normal display.
-    LCD_LABEL=""
-    case "${LCD_TARGET:-$TARGET_ID}" in
-        1) LCD_LABEL=" LOCAL " ;;
-        2) LCD_LABEL="  BT   " ;;
-        4) LCD_LABEL=" DLNA  " ;;
-        5) LCD_LABEL="AIRPLAY" ;;
-        6) LCD_LABEL=" ROON  " ;;
-        8) LCD_LABEL="  NAA  " ;;
-        9) LCD_LABEL="  LMS  " ;;
-    esac
-    if [ -n "$LCD_LABEL" ] && [ -x /usr/data/bin/lcd_label ]; then
-        (
-            sleep 1.5
-            _i=0
-            while [ "$_i" -lt 16 ]; do
-                /usr/data/bin/lcd_label "$LCD_LABEL" /dev/aip_ioctl >/dev/null 2>&1
-                sleep 0.3
-                _i=$((_i + 1))
-            done
-        ) </dev/null >/dev/null 2>&1 &
-    fi
 
     }
     # Concurrency serialization (2026-11-15 audit): rapid mode switches spawn
@@ -4430,13 +4477,14 @@ EOJ
         zs_apply_mode
     fi
 
+    _m_sw=$(msg_l "Switched FiiO SR11 to $MODE_NAME" "Đã chuyển FiiO SR11 sang chế độ $MODE_NAME thành công")
     cat <<EOJ
 {
   "status": "ok",
   "work_mode_id": $TARGET_ID,
   "work_mode": "$MODE",
   "mode_name": "$MODE_NAME",
-  "message": "Đã chuyển FiiO SR11 sang chế độ $MODE_NAME thành công"
+  "message": "$(json_escape "$_m_sw")"
 }
 EOJ
     exit 0
@@ -4651,7 +4699,21 @@ if [ "$ACTION" = "alsa_hw_params" ]; then
         CARD_NAME="${USB_ALSA_NAME:-${INTERNAL_NAME:-Internal Audio}}"
     fi
     
-    [ -z "$HW_RAW" ] && [ -f "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" ] && HW_RAW=$(cat "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" 2>/dev/null)
+    if [ -z "$HW_RAW" ]; then
+        _cfg_out_hw=$(grep -oE '"out_dev"[[:space:]]*:[[:space:]]*"[a-z0-9_]+"' "$CONFIG_FILE" 2>/dev/null | head -n1 | cut -d'"' -f4)
+        case "$_cfg_out_hw" in
+            coax|opt|spdif|internal|hdmi)
+                [ -f "/proc/asound/card0/pcm4p/sub0/hw_params" ] && HW_RAW=$(cat "/proc/asound/card0/pcm4p/sub0/hw_params" 2>/dev/null)
+                ;;
+        esac
+        if [ -z "$HW_RAW" ] || echo "$HW_RAW" | grep -q "closed"; then
+            [ -f "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" ] && HW_RAW=$(cat "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" 2>/dev/null)
+        fi
+        if { [ -z "$HW_RAW" ] || echo "$HW_RAW" | grep -q "closed"; } && [ -f "/proc/asound/card0/pcm4p/sub0/hw_params" ]; then
+            _sp_hw=$(cat "/proc/asound/card0/pcm4p/sub0/hw_params" 2>/dev/null)
+            [ -n "$_sp_hw" ] && ! echo "$_sp_hw" | grep -q "closed" && HW_RAW="$_sp_hw"
+        fi
+    fi
     
     RATE="Closed"
     BITS="Closed"
@@ -4693,9 +4755,11 @@ if [ "$ACTION" = "alsa_hw_params" ]; then
     fi
     
     RT_STATUS="Disabled"
-    MPD_PID=$(pidof mpd 2>/dev/null | awk '{print $1}')
-    if [ -n "$MPD_PID" ]; then
-        CHRT_OUT=$(chrt -p "$MPD_PID" 2>/dev/null)
+    _cfg_rt=$(grep -oE '"rt_priority"[[:space:]]*:[[:space:]]*"[a-z0-9_]+"' "$CONFIG_FILE" 2>/dev/null | head -n1 | cut -d'"' -f4)
+    [ -z "$_cfg_rt" ] && _cfg_rt="$RT_PRIO"
+    AUDIO_PID=$(pidof mpd naa-sr11d squeezelite shairport-sync 2>/dev/null | awk '{print $1}')
+    if [ -n "$AUDIO_PID" ]; then
+        CHRT_OUT=$(chrt -p "$AUDIO_PID" 2>/dev/null)
         if echo "$CHRT_OUT" | grep -qE "SCHED_FIFO|SCHED_RR"; then
             RT_PRIO_VAL=$(echo "$CHRT_OUT" | grep -i "current priority:" | awk '{print $NF}')
             RT_POLICY=$(echo "$CHRT_OUT" | grep -i "current scheduling policy:" | awk '{print $NF}')
@@ -4703,8 +4767,8 @@ if [ "$ACTION" = "alsa_hw_params" ]; then
         else
             RT_STATUS="Standard (SCHED_OTHER)"
         fi
-    elif [ "$RT_PRIO" = "sched_rr" ] || [ "$RT_PRIO" = "sched_fifo" ]; then
-        RT_STATUS="Configured ($RT_PRIO, MPD not running)"
+    elif [ "$_cfg_rt" = "sched_rr" ] || [ "$_cfg_rt" = "sched_fifo" ]; then
+        RT_STATUS="Configured ($_cfg_rt, Standby)"
     fi
 
     cat <<EOJ
@@ -4744,7 +4808,21 @@ if [ "$ACTION" = "signal_path" ]; then
     [ -z "$ACTIVE_CARD" ] && ACTIVE_CARD=0
     
     # 3. Detect Real ALSA Hardware State
-    [ -z "$HW_RAW" ] && [ -f "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" ] && HW_RAW=$(cat "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" 2>/dev/null)
+    if [ -z "$HW_RAW" ]; then
+        _cfg_out_hw=$(grep -oE '"out_dev"[[:space:]]*:[[:space:]]*"[a-z0-9_]+"' "$CONFIG_FILE" 2>/dev/null | head -n1 | cut -d'"' -f4)
+        case "$_cfg_out_hw" in
+            coax|opt|spdif|internal|hdmi)
+                [ -f "/proc/asound/card0/pcm4p/sub0/hw_params" ] && HW_RAW=$(cat "/proc/asound/card0/pcm4p/sub0/hw_params" 2>/dev/null)
+                ;;
+        esac
+        if [ -z "$HW_RAW" ] || echo "$HW_RAW" | grep -q "closed"; then
+            [ -f "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" ] && HW_RAW=$(cat "/proc/asound/card$ACTIVE_CARD/pcm0p/sub0/hw_params" 2>/dev/null)
+        fi
+        if { [ -z "$HW_RAW" ] || echo "$HW_RAW" | grep -q "closed"; } && [ -f "/proc/asound/card0/pcm4p/sub0/hw_params" ]; then
+            _sp_hw=$(cat "/proc/asound/card0/pcm4p/sub0/hw_params" 2>/dev/null)
+            [ -n "$_sp_hw" ] && ! echo "$_sp_hw" | grep -q "closed" && HW_RAW="$_sp_hw"
+        fi
+    fi
     
     IS_PLAYING=0
     ALSA_RATE="Closed"
@@ -4950,16 +5028,21 @@ if [ "$ACTION" = "restore_config" ]; then
     echo ""
     
     # N82: same fix as save_settings — see comment there
+    if [ "$CONFIG_FILE" = "/etc/fiio_config.json" ] && [ ! -w "$CONFIG_FILE" ]; then
+        mkdir -p /usr/data/fiio/config 2>/dev/null || true
+        [ -f "$CONFIG_FILE" ] && [ ! -f /usr/data/fiio/config/fiio_config.json ] && cp -f "$CONFIG_FILE" /usr/data/fiio/config/fiio_config.json 2>/dev/null || true
+        CONFIG_FILE="/usr/data/fiio/config/fiio_config.json"
+    fi
     PAYLOAD="$POST_BODY"
     [ -z "$PAYLOAD" ] && PAYLOAD=$(cat)
     if [ -n "$PAYLOAD" ]; then
         if [ -z "$CONFIG_VALIDATOR" ] || [ ! -f "$CONFIG_VALIDATOR" ]; then
-            echo '{"status": "error", "code": "CONFIG_VALIDATOR_UNAVAILABLE", "message": "Bộ xác thực cấu hình không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"CONFIG_VALIDATOR_UNAVAILABLE\", \"message\": \"$(json_escape "$(msg_l 'Configuration validator unavailable' 'Bộ xác thực cấu hình không khả dụng')")\"}"
             exit 0
         fi
 
         if [ -z "$APPLY_CONFIG_BIN" ] || [ ! -f "$APPLY_CONFIG_BIN" ]; then
-            echo '{"status": "error", "code": "APPLY_ENGINE_UNAVAILABLE", "message": "Tiến trình áp dụng cấu hình phần cứng không khả dụng"}'
+            echo "{\"status\": \"error\", \"code\": \"APPLY_ENGINE_UNAVAILABLE\", \"message\": \"$(json_escape "$(msg_l 'Hardware configuration apply engine unavailable' 'Tiến trình áp dụng cấu hình phần cứng không khả dụng')")\"}"
             exit 0
         fi
 
@@ -4973,6 +5056,39 @@ if [ "$ACTION" = "restore_config" ]; then
         fi
 
         printf "%s\n" "$PAYLOAD" > "$CANDIDATE_FILE"
+
+        # Unwrap backup_config wrapper { ..., "config": { ... } } if present
+        if grep -q '"config"[[:space:]]*:' "$CANDIDATE_FILE" 2>/dev/null; then
+            if [ -n "$PY_BIN" ] && command -v "$PY_BIN" >/dev/null 2>&1; then
+                "$PY_BIN" -c '
+import json, sys
+p = sys.argv[1]
+with open(p, "r", encoding="utf-8") as f:
+    d = json.load(f)
+if isinstance(d, dict) and isinstance(d.get("config"), dict):
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(d["config"], f, indent=2)
+' "$CANDIDATE_FILE" 2>/dev/null || true
+            else
+                _unw=$(awk '
+                    /"config"[[:space:]]*:/ && !started {
+                        sub(/^.*"config"[[:space:]]*:[[:space:]]*/, "")
+                        started=1
+                    }
+                    started {
+                        for (i=1; i<=length($0); i++) {
+                            ch = substr($0, i, 1)
+                            if (ch == "{") depth++
+                            else if (ch == "}") depth--
+                            printf "%s", ch
+                            if (depth == 0) { printf "\n"; exit }
+                        }
+                        printf "\n"
+                    }
+                ' "$CANDIDATE_FILE" 2>/dev/null)
+                [ -n "$_unw" ] && printf '%s\n' "$_unw" > "$CANDIDATE_FILE"
+            fi
+        fi
         
         if [ -n "$PY_BIN" ]; then
             VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
@@ -4996,9 +5112,11 @@ if [ "$ACTION" = "restore_config" ]; then
                     cp -f "$SNAPSHOT_FILE" "$LAST_GOOD_FILE" 2>/dev/null || true
                     rm -f "$SNAPSHOT_FILE"
                 fi
-                mv -f "$CANDIDATE_FILE" "$CONFIG_FILE"
+                mkdir -p "$(dirname "$CONFIG_FILE")" 2>/dev/null || true
+                mv -f "$CANDIDATE_FILE" "$CONFIG_FILE" 2>/dev/null || cp -f "$CANDIDATE_FILE" /usr/data/fiio/config/fiio_config.json 2>/dev/null || true
+                rm -f "$CANDIDATE_FILE" /dev/shm/fiio_status_cache.json /tmp/fiio_status_cache.json 2>/dev/null || true
                 chmod 644 "$CONFIG_FILE" 2>/dev/null || true
-                echo '{"status": "ok", "message": "Đã khôi phục thành công cấu hình hợp lệ và áp dụng phần cứng"}'
+                echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Configuration restored and applied to hardware' 'Đã khôi phục thành công cấu hình hợp lệ và áp dụng phần cứng')")\"}"
             else
                 rm -f "$CANDIDATE_FILE"
                 if [ -f "$SNAPSHOT_FILE" ]; then
@@ -5006,15 +5124,15 @@ if [ "$ACTION" = "restore_config" ]; then
                     rm -f "$SNAPSHOT_FILE"
                 fi
                 ERR_MSG=$(echo "$APPLY_ERR" | tr '\n' ' ' | sed 's/"/\\"/g')
-                echo "{\"status\": \"error\", \"message\": \"Khôi phục thất bại khi áp dụng vào phần cứng: $ERR_MSG\"}"
+                echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Restore failed during hardware apply' 'Khôi phục thất bại khi áp dụng vào phần cứng')"): $ERR_MSG\"}"
             fi
         else
             rm -f "$CANDIDATE_FILE" "$SNAPSHOT_FILE"
             ERR_MSG=$(echo "$VALIDATION_OUT" | tr '\n' ' ' | sed 's/"/\\"/g')
-            echo "{\"status\": \"error\", \"message\": \"Dữ liệu cấu hình không hợp lệ: $ERR_MSG\"}"
+            echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Invalid configuration payload' 'Dữ liệu cấu hình không hợp lệ')"): $ERR_MSG\"}"
         fi
     else
-        echo '{"status": "error", "message": "Không nhận được payload dữ liệu"}'
+        echo "{\"status\": \"error\", \"message\": \"$(json_escape "$(msg_l 'Empty configuration payload' 'Không nhận được payload dữ liệu')")\"}"
     fi
     exit 0
 fi
@@ -5090,17 +5208,17 @@ EOF
                 RESTORE_VOL=$(cat "$VOL_FILE" 2>/dev/null || echo 100)
                 case "$RESTORE_VOL" in ''|*[!0-9]*) RESTORE_VOL=100 ;; esac
                 mpc volume "$RESTORE_VOL" >/dev/null 2>&1
-            else
-                [ -n "$LOCAL_PLAYER" ] && "$LOCAL_PLAYER" stop >/dev/null 2>&1 || true
-                [ -x /usr/local/bin/fiio-naa-backend.sh ] && /usr/local/bin/fiio-naa-backend.sh stop >/dev/null 2>&1 || true
-                killall -TERM shairport-sync 2>/dev/null || true
-                [ -f /usr/data/fiio/db/sysconfig.db ] && command -v sqlite3 >/dev/null 2>&1 && \
-                    sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET WORK_MODE = 1 WHERE ID = 1;" 2>/dev/null || true
             fi
+            [ -n "$LOCAL_PLAYER" ] && "$LOCAL_PLAYER" stop >/dev/null 2>&1 || true
+            [ -x /usr/local/bin/fiio-naa-backend.sh ] && /usr/local/bin/fiio-naa-backend.sh stop >/dev/null 2>&1 || true
+            [ -x /usr/local/bin/fiio-squeezelite-backend.sh ] && /usr/local/bin/fiio-squeezelite-backend.sh stop >/dev/null 2>&1 || true
+            killall -TERM squeezelite shairport-sync 2>/dev/null || true
+            [ -f /usr/data/fiio/db/sysconfig.db ] && command -v sqlite3 >/dev/null 2>&1 && \
+                sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET WORK_MODE = 1 WHERE ID = 1;" 2>/dev/null || true
             rm -f "$TIMER_FILE" "$PID_FILE" "$VOL_FILE" 2>/dev/null
         ) </dev/null >/dev/null 2>&1 &
         echo "$!" > "$PID_FILE" 2>/dev/null || true
-        echo "{\"status\": \"ok\", \"message\": \"Đã kích hoạt hẹn giờ tắt nhạc sau $MINUTES phút\", \"target_ts\": $TARGET_TS, \"remaining_sec\": $((MINUTES * 60))}"
+        echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l "Sleep timer activated for $MINUTES minutes" "Đã kích hoạt hẹn giờ tắt nhạc sau $MINUTES phút")")\", \"target_ts\": $TARGET_TS, \"remaining_sec\": $((MINUTES * 60))}"
     elif [ "$CMD" = "cancel" ]; then
         stop_sleep_watcher
         rm -f "$TIMER_FILE"
@@ -5110,7 +5228,7 @@ EOF
             mpc volume "$RESTORE_VOL" >/dev/null 2>&1 || true
             rm -f "$VOL_FILE" 2>/dev/null
         fi
-        echo '{"status": "ok", "message": "Đã hủy hẹn giờ tắt nhạc"}'
+        echo "{\"status\": \"ok\", \"message\": \"$(json_escape "$(msg_l 'Sleep timer cancelled' 'Đã hủy hẹn giờ tắt nhạc')")\"}"
     elif [ "$CMD" = "status" ] || [ -z "$CMD" ]; then
         if [ -f "$TIMER_FILE" ] && grep -q '"active": true' "$TIMER_FILE" 2>/dev/null; then
             TARGET_TS=$(sed -n 's/.*"target_timestamp":[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$TIMER_FILE" | head -n1)
