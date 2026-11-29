@@ -2,8 +2,8 @@
 ## FiiO SR11 ZenStream Edition - Custom Firmware V700 (11/2026)
 
 <p align="center">
-  <a href="WALKTHROUGH.md"><b>Tiếng Việt</b></a> |
-  <a href="WALKTHROUGH_EN.md">English</a> |
+  <a href="WALKTHROUGH.md"><b>Tiếng Việt</b></a> •
+  <a href="WALKTHROUGH_EN.md">English</a> •
   <a href="WALKTHROUGH_ZH.md">简体中文</a>
 </p>
 
@@ -11,12 +11,12 @@
 
 ### TRẠNG THÁI V700 (11/2026) — THAM CHIẾU NHANH
 
-- **Bản build:** V700 (29/11/2026, `build_v700_ota.py`, base stock v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `8d4a8f49bc94504d7758b075a444a89`). Golden NAA daemon: `tools/naa-sr11d-golden` md5 `3f57efc60d726b2817e3be38c6018903`.
-- **Streaming & Local USB Playback (đồng bộ 2 chiều Núm vặn ↔ Web UI):** Local USB Player (`fiio-local-player.sh` via `ffmpeg` + `aplay` `pcm_s32le` bit-perfect, hỗ trợ phát từ Albums / Artists / Songs / USB Folder, pause/resume/next/prev/seek + cover art qua `ffmpeg` + `/tmp/covers`) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, đơn tên **"FIIO SR11 AirPlay"** cổng `5050` nhờ `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink · DLNA · LMS/Squeezelite wrapper (cần tự chép binary nếu dùng). Xem hướng dẫn cộng đồng chi tiết tại [HEADFI_V700_GUIDE.md](../HEADFI_V700_GUIDE.md).
+- **Bản build:** V700 (29/11/2026, `build_v700_ota.py`, base stock v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `08ae0c071fb7edfedd1b490b8041d2c5`, SHA-256 `99c1d7df202e9c49a1366a39a014b22cadc67dc18640ce4e8b2e2309e2b79197`). Golden NAA daemon: `tools/naa-sr11d-golden` md5 `3f57efc60d726b2817e3be38c6018903`.
+- **Nguyên tắc Digital Transport & Streaming / Local USB Playback (đồng bộ 2 chiều Núm vặn ↔ Web UI):** FiiO SR11 hoạt động thuần túy như **Digital Transport** truyền bit-perfect sang DAC rời (USB Audio / Coaxial / Optical — 1 ngõ ra số tại một thời điểm). Local USB Player (`fiio-local-player.sh` via `ffmpeg` + `aplay -B 80000` `pcm_s32le`, khóa generation `.cmd.lock` + mở DAC nhanh `~140ms`) hỗ trợ phát tức thì từ Albums / Artists / Songs / DSD & Hi-Res / USB Folder, pause/resume/next/prev/seek + cover art `ffmpeg` cache `/tmp/covers`; Web UI tải lười theo tab giảm nghẽn CPU Dual-Core MIPS · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, đơn tên **"FIIO SR11 AirPlay"** cổng `5050` nhờ `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink · DLNA · LMS/Squeezelite wrapper (cần tự chép binary nếu dùng). Xem hướng dẫn cộng đồng chi tiết tại [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md).
 - **DSD native:** HQPlayer Direct SDM phát qua `DSD_U32_BE` (word rate = DSD rate / 32); DoP giữ nguyên đường PCM. Thiết bị không có DSD thì daemon từ chối rõ ràng, không "start OK" nói dối.
 - **Bảo mật:** telnet/FTP mặc định TẮT (bật qua flag `enable_debug` — xem Phần 7). Web API vẫn no-auth theo thiết kế cho LAN tin cậy.
-- **Chẩn đoán mode switch:** UI poll engine-truth tối đa 8s sau khi chuyển mode; engine không lên → báo lỗi + xem `/usr/data/fiio/log` / `naa.log`. `naa-status.json` có field `output_device` cho biết đang phát qua device nào.
-- **Kiểm thử:** Bộ kiểm thử host chạy trực tiếp qua `python3 -m unittest discover -s tests -p "test_*.py"`, clean-checkout build tái lập được.
+- **Chẩn đoán mode switch:** UI poll engine-truth tối đa 8s sau khi chuyển mode; engine không lên -> báo lỗi + xem `/usr/data/fiio/log` / `naa.log`. `naa-status.json` có field `output_device` cho biết đang phát qua device nào.
+- **Audit:** [`docs/audits/AUDIT_2026-11-21.md`](docs/audits/AUDIT_2026-11-21.md) (Parts A–D) + checklist; clean-checkout build tái lập được.
 
 ---
 
@@ -34,12 +34,12 @@ Thiết bị **FiiO SR11** được trang bị các giao tiếp phần cứng ca
 
 ### PHẦN 2: HƯỚNG DẪN NẠP FIRMWARE V700 (CHỈ QUA USB — AN TOÀN TUYỆT ĐỐI)
 
-> Note: **LƯU Ý QUAN TRỌNG:** Không nạp firmware qua giao diện Web UI hay LAN thủ công. Người dùng **bắt buộc dùng USB 1 file** để bootloader FiiO kiểm tra toàn vẹn MD5 tự động trước khi ghi flash.
+> **LƯU Ý QUAN TRỌNG:** Không nạp firmware qua giao diện Web UI hay LAN thủ công. Người dùng **bắt buộc dùng USB 1 file** để bootloader FiiO kiểm tra toàn vẹn MD5 tự động trước khi ghi flash.
 
 1. Tải đúng 1 tập tin **`SR11_update_v700.zip`** (hoặc `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` đổi tên thành `SR11_update_v700.zip`).
 2. Format USB theo chuẩn **FAT32** hoặc **exFAT**, rồi chép nguyên file `.zip` (**không giải nén**) vào **thư mục gốc (ngoài cùng) của USB**.
 3. Bật nguồn FiiO SR11 lên bình thường, cắm USB vào cổng **USB-A** mặt sau.
-4. Màn hình mặt trước sẽ tự hiện thông báo phát hiện bản cập nhật `v700` → xoay/nhấn núm vặn chọn **Yes (Đồng ý)**.
+4. Màn hình mặt trước sẽ tự hiện thông báo phát hiện bản cập nhật `v700` -> xoay/nhấn núm vặn chọn **Yes (Đồng ý)**.
 5. Chờ khoảng **2 phút** để máy nạp và tự khởi động lại vào ZenStream V700 *(tuyệt đối không rút điện hoặc rút USB giữa chừng)*.
 6. Rút USB, truy cập **`http://sr11.local`** hoặc địa chỉ IP hiển thị trên LCD.
    - **Quay về Firmware gốc:** Chép zip gốc FiiO (`SR11_update_v630.zip` / `v640`) vào gốc USB và làm y hệt các bước trên.
@@ -124,7 +124,7 @@ Hệ sinh thái ZenStream trên FiiO SR11 tích hợp đầy đủ các dịch v
 4. **Phát nhạc PCM & DSD (V700.11 — DSD native đã bật):**
    - Chuỗi tín hiệu: `Roon / Qobuz -> HQPlayer 5 -> FiiO SR11 (naa-sr11d) -> Gustard X26 Pro DAC`.
    - PCM bit-perfect tới 384kHz/32-bit; **DSD native (HQPlayer Direct SDM) phát qua `DSD_U32_BE`** — ALSA word rate = DSD rate / 32 (DSD64=2822400→88200, DSD128→176400, DSD256→352800, DSD512→705600); DoP vẫn là đường PCM (S24_LE) như cũ.
-   - DAC đang chọn không có DSD (ví dụ onboard S/PDIF) → HQPlayer nhận lỗi rõ ràng thay vì aplay chết configure.
+   - DAC đang chọn không có DSD (ví dụ onboard S/PDIF) -> HQPlayer nhận lỗi rõ ràng thay vì aplay chết configure.
    - Luồng streaming vận hành với `SO_RCVBUF=1MB` và `TCP_QUICKACK` trực tiếp, đảm bảo 0 byte rớt, 0 xrun.
 
 ---
@@ -225,6 +225,8 @@ Nhằm đảm bảo FiiO SR11 luôn hiện diện trong danh sách ngõ ra (Outp
 
 ---
 
-### TÀI LIỆU THAM KHẢO & ĐÓNG GÓI
+### BÁO CÁO AUDIT (AUDIT REPORTS)
 
-- Xem [`README.md`](../README.md), [`HEADFI_V700_GUIDE.md`](../HEADFI_V700_GUIDE.md) và [`CHANGELOG.md`](../CHANGELOG.md) để nắm đầy đủ lịch sử bản vá, checksum và hướng dẫn nâng cấp qua USB 1 file.
+- [`docs/audits/AUDIT_2026-11-21.md`](docs/audits/AUDIT_2026-11-21.md) — báo cáo audit độc lập tại HEAD `5d08aaa6` (21/11/2026): Part A kết luận audit, Part B fix spec cho zcode (Z1–Z15), Part C deep audit, Part D full-tree audit. 94 findings mới (N4–N97), 10 P0 mới.
+- [`docs/audits/AUDIT_FULL_V700.10.md`](docs/audits/AUDIT_FULL_V700.10.md) — báo cáo audit V700.10 (21/11/2026).
+- Quy tắc đứng: mọi submission GitHub đều cập nhật CHANGELOG và WALKTHROUGH trong cùng submission.

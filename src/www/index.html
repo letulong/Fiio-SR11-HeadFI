@@ -490,7 +490,8 @@ let view = 'albums';
 let st = {};         // status cache
 let player = {};     // player status
 let sig = {};        // signal path
-let data = {albums:[], artists:[], songs:[]};
+let data = {albums:[], artists:[], songs:[], hires:[]};
+let libLoaded = {albums:false, artists:false, songs:false, hires:false};
 let wifi = [];
 let savedWifi = null;
 let cfg = {out_dev:'usb', dsd_mode:'dop', vol_mode:'bitperfect', cpu_gov:'performance', ram_cache:'4mb'};
@@ -565,7 +566,15 @@ function renderNav(){
   <div class="pwr"><button onclick="doReboot()">${ic('power',14)} ${t('reboot')}</button><button onclick="doOff()">${ic('off',14)} ${t('shutdown')}</button></div>`;
   document.getElementById('nav').innerHTML = h;
 }
-function go(v){ view=v; renderNav(); render(); if(v==='browse'&&!browseData) goBrowse(null); document.getElementById('main').scrollTop=0; }
+function go(v){
+  view=v; renderNav(); render();
+  if(v==='browse'&&!browseData) goBrowse(null);
+  else if(v==='albums'&&!libLoaded.albums) ensureLib('albums');
+  else if(v==='artists'&&!libLoaded.artists) ensureLib('artists');
+  else if(v==='songs'&&!libLoaded.songs) ensureLib('songs');
+  else if(v==='hires'&&!libLoaded.hires) ensureLib('hires');
+  document.getElementById('main').scrollTop=0;
+}
 
 /* ================= MAIN RENDER ================= */
 function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -656,7 +665,8 @@ function libSearch(kind, q){
   clearTimeout(searchTimer);
   searchTimer=setTimeout(async()=>{
     q=(q||'').trim();
-    if(q.length<2){ await refreshLib(); render(); return; }
+    const key = kind==='library'?'songs':kind;
+    if(q.length<2){ await ensureLib(key, true); return; }
     const d=await api(kind,{search:q,limit:300});
     if(kind==='albums') data.albums=d||[];
     if(kind==='artists') data.artists=d||[];
@@ -771,11 +781,11 @@ function vSongs(){
 }
 
 function vHires(){
-  const list = (data.songs||[]).filter(s=>s.sample_rate>48000 || s.bits>16 || s.is_dsd==1);
+  const list = (data.hires && data.hires.length) ? data.hires : (data.songs||[]).filter(s=>s.sample_rate>48000 || s.bits>16 || s.is_dsd==1);
   let h = `<div class="ph"><div><h2>${t('hisres')}</h2><div class="sub">${list.length}</div></div></div>`;
-  if(!list.length) return h+emptyState('star',t('noUsb'),t('noUsbSub'));
+  if(!list.length) return h+emptyState('star',libLoaded.hires?t('noResults'):t('noUsb'),libLoaded.hires?'':t('noUsbSub'));
   h += `<div class="rows">` + list.slice(0,300).map((s,i)=>`
-    <div class="row" onclick="playTrack(${Number(s.id)||0},'')">
+    <div class="row" data-path="${encodeURIComponent(s.path||'')}" onclick="playTrack(${Number(s.id)||0},decodeURIComponent(this.dataset.path))">
       <div class="no">${i+1}</div>
       <div><div class="rt">${esc(s.title)}</div><div class="ra">${esc(fmtArtist(s.artist))} — ${esc(s.album)}</div></div>
       <div class="fmt">${fmtBadge(s)}</div>
@@ -813,7 +823,6 @@ function vOutput(){
       <span class="pill ${outIs('usb')?'on':''}" onclick="setOut('usb')">${t('outUsb')}</span>
       <span class="pill ${outIs('coax')?'on':''}" onclick="setOut('coax')">${t('outCoax')}</span>
       <span class="pill ${outIs('opt')?'on':''}" onclick="setOut('opt')">${t('outOpt')}</span>
-      <span class="pill ${outIs('both')?'on':''}" onclick="setOut('both')">${t('outBoth')}</span>
     </div></div>
   <div class="sect"><h3>${ic('volume',15)} ${t('volMode')}</h3>
     <div class="pills">
@@ -955,10 +964,16 @@ function renderNP(){
 }
 
 /* ================= actions ================= */
-async function ctrl(c){ const r=await api('play_control',{cmd:c},true); if(r&&r.status==='error') toast(r.message||t('optFailed'),'err'); else setTimeout(refreshPlayer,400); }
-async function playTrack(id,path){ const p={}; if(id) p.id=id; if(path) p.path=path; const r=await api('play_track',p,true); if(r&&r.status==='ok'){ setTimeout(refreshPlayer,500); toast(t('playing')+'…'); } else toast((r&&r.message)||t('optFailed'),'err'); }
-async function playAlbum(a){ const r=await api('play_album',{album:a},true); if(r&&r.status==='ok') toast(t('playingAll')); else toast((r&&r.message)||t('optFailed'),'err'); }
-async function playArtist(a){ const r=await api('play_artist',{artist:a},true); if(r&&r.status==='ok') toast(t('playingAll')); else toast((r&&r.message)||t('optFailed'),'err'); }
+async function ctrl(c){ const r=await api('play_control',{cmd:c},true); if(r&&r.status==='error') toast(r.message||t('optFailed'),'err'); else setTimeout(refreshPlayer,120); }
+async function playTrack(id,path){
+  const p={}; if(id) p.id=id; if(path) p.path=path;
+  toast(t('playing')+'…');
+  const r=await api('play_track',p,true);
+  if(r&&r.status==='ok'){ setTimeout(refreshPlayer,120); }
+  else toast((r&&r.message)||t('optFailed'),'err');
+}
+async function playAlbum(a){ const r=await api('play_album',{album:a},true); if(r&&r.status==='ok'){ toast(t('playingAll')); setTimeout(refreshPlayer,150); } else toast((r&&r.message)||t('optFailed'),'err'); }
+async function playArtist(a){ const r=await api('play_artist',{artist:a},true); if(r&&r.status==='ok'){ toast(t('playingAll')); setTimeout(refreshPlayer,150); } else toast((r&&r.message)||t('optFailed'),'err'); }
 async function switchMode(m){
   toast(t('switching'));
   const r = await api('set_work_mode',{mode:m},true);
@@ -985,7 +1000,7 @@ async function confirmEngineMode(m, tries=8){
       }
     }catch(e){}
   }
-  toast('✕ '+m.toUpperCase()+': engine không lên — xem naa.log','err');
+  toast('✕ '+m.toUpperCase()+': '+t('optFailed'),'err');
   refreshStatus(); refreshPlayer();
 }
 
@@ -1004,7 +1019,7 @@ async function togglePureAudio(enable){
     toast(r.message || (enable ? t('pureAudioOn') : t('pureAudioOff')));
   }
 }
-async function setOut(o){ const r = await api('set_output',{dev:o},true); toast(r.status==='ok'?'✓ '+t('optSaved'):'✕ '+(r.message||t('optFailed'))); refreshStatus(); }
+async function setOut(o){ const r = await api('set_output',{dev:o},true); toast(r.status==='ok'?'✓ '+t('optSaved'):'✕ '+(r.message||t('optFailed')), r.status==='ok'?'':'err'); if(r.status==='ok'){ cfg.out_dev=o; st.output_mode=o; render(); renderNP(); } refreshStatus(); }
 async function doReboot(){ if(confirm(t('confirmReboot'))){ await api('reboot',{},true); toast(t('rebooting')); } }
 async function doOff(){ if(confirm(t('confirmOff'))){ await api('poweroff',{},true); toast(t('poweringOff')); } }
 async function sleepSet(m){ const r=await api('sleep_timer',{cmd:'set',min:m},true); toast(t('timerSet')+`: ${m}m`); }
@@ -1108,9 +1123,17 @@ async function refreshStatus(){
 }
 async function refreshPlayer(){ player = await api('player_status'); renderNP(); renderSide(); if(view==='src-naa'||view.startsWith('src'))render(); }
 async function refreshSig(){ sig = await api('signal_path'); renderSide(); }
+async function ensureLib(kind, force=false){
+  if(!force && libLoaded[kind]) return;
+  if(kind==='albums'){ data.albums = (await api('albums',{limit:300}))||[]; libLoaded.albums=true; }
+  else if(kind==='artists'){ data.artists = (await api('artists',{limit:300}))||[]; libLoaded.artists=true; }
+  else if(kind==='songs'){ data.songs = (await api('library',{limit:500}))||[]; libLoaded.songs=true; }
+  else if(kind==='hires'){ data.hires = (await api('hires',{limit:300}))||[]; libLoaded.hires=true; }
+  render();
+}
 async function refreshLib(){
-  const [alb, art, sng] = await Promise.all([api('albums',{limit:1000}),api('artists',{limit:1000}),api('library',{limit:3000})]);
-  data.albums = alb||[]; data.artists = art||[]; data.songs = sng||[];
+  libLoaded = {albums:false, artists:false, songs:false, hires:false};
+  await ensureLib(view==='artists'||view==='songs'||view==='hires'?view:'albums', true);
 }
 async function loadCover(){
   const p = player.track?.path;
@@ -1122,7 +1145,7 @@ async function loadCover(){
   }
 }
 async function poll(){
-  await Promise.all([refreshPlayer(), refreshStatus(), refreshSig()]);
+  await Promise.all([refreshPlayer(), refreshStatus()]);
 }
 
 /* ================= utils ================= */
@@ -1151,9 +1174,10 @@ applyTheme(localStorage.getItem('zs_theme')||'gold');
 renderNav(); render(); renderNP(); renderSide();
 (async()=>{
   await Promise.all([poll(), refreshCfg()]);
+  refreshSig();
   refreshSavedWifi();
   render(); renderNP(); renderSide();
-  refreshLib().then(()=>render());
+  ensureLib('albums', true);
   setInterval(poll, 5000);
   setInterval(refreshSig, 10000);
 })();

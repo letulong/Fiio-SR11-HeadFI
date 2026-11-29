@@ -161,6 +161,55 @@ class TestLocalPlayerAndApi(unittest.TestCase):
         self.assertEqual(j_gs["status"], "ok")
         self.assertEqual(j_gs["out_dev"], "coax")
 
+        # set_output usb with missing DAC must error and NOT clobber config
+        Path(dac_json).write_text('{"present": false}', encoding="utf-8")
+        env["REQUEST_METHOD"] = "POST"
+        env["QUERY_STRING"] = "action=set_output&dev=usb"
+        r_usb_err = subprocess.run([SH_BIN, str(API_CGI)], env=env, capture_output=True, text=True)
+        j_usb_err = json.loads(r_usb_err.stdout.split("\n\n", 1)[1])
+        self.assertEqual(j_usb_err["status"], "error")
+        self.assertIn('"out_dev": "coax"', Path(cfg).read_text(encoding="utf-8"))
+
+        # signal_path works cleanly without python
+        env["REQUEST_METHOD"] = "GET"
+        env["QUERY_STRING"] = "action=signal_path"
+        r_sp = subprocess.run([SH_BIN, str(API_CGI)], env=env, capture_output=True, text=True)
+        j_sp = json.loads(r_sp.stdout.split("\n\n", 1)[1])
+        self.assertEqual(j_sp["status"], "ok")
+        self.assertEqual(j_sp["vol_mode"], "bitperfect")
+
+    def test_rapid_track_switch_does_not_leave_old_track_or_fallback(self):
+        env = self._env()
+        dac_json = os.path.join(self.td, "dac.json")
+        Path(dac_json).write_text('{"present": true, "alsa_id": "DAC"}', encoding="utf-8")
+        env["CANONICAL_DAC_JSON"] = dac_json
+        subprocess.run([SH_BIN, str(LOCAL_PLAYER), "play_file", self.track1], env=env, check=True)
+        time.sleep(0.02)
+        subprocess.run([SH_BIN, str(LOCAL_PLAYER), "play_file", self.track2], env=env, check=True)
+        time.sleep(0.25)
+        st = subprocess.check_output([SH_BIN, str(LOCAL_PLAYER), "status"], env=env, text=True).strip().split("|")
+        self.assertEqual(st[0], "playing")
+        self.assertEqual(st[1], self.track2)
+        aplay_calls = Path(self.aplay_log).read_text(encoding="utf-8")
+        self.assertIn("hw:CARD=DAC,DEV=0", aplay_calls)
+        self.assertNotIn("plughw:CARD=DAC,DEV=0", aplay_calls)
+
+    def test_recent_returns_valid_json_when_recent_table_missing(self):
+        if not shutil.which("sqlite3"):
+            self.skipTest("sqlite3 not installed")
+        db_path = os.path.join(self.td, "song.db")
+        subprocess.run(
+            ["sqlite3", db_path, "CREATE TABLE SONG (ID INTEGER PRIMARY KEY, TITLE TEXT, NAME TEXT, ARTIST TEXT, ALBUM TEXT, PATH TEXT, DURATION INTEGER, SAMPLE_RATE INTEGER, IS_DSD INTEGER, BIT_PER_SAMPLE INTEGER, TRACK TEXT);"],
+            check=True,
+        )
+        env = dict(os.environ)
+        env["DB_PATH"] = db_path
+        env["REQUEST_METHOD"] = "GET"
+        env["QUERY_STRING"] = "action=recent"
+        r = subprocess.run([SH_BIN, str(API_CGI)], env=env, capture_output=True, text=True)
+        j = json.loads(r.stdout.split("\n\n", 1)[1])
+        self.assertEqual(j, [])
+
 
 if __name__ == "__main__":
     unittest.main()

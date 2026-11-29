@@ -2,17 +2,17 @@
 ## FiiO SR11 ZenStream Edition - Custom Firmware V700 (Nov 2026)
 
 <p align="center">
-  <a href="WALKTHROUGH.md">Tiếng Việt</a> |
-  <a href="WALKTHROUGH_EN.md"><b>English</b></a> |
+  <a href="WALKTHROUGH.md">Tiếng Việt</a> •
+  <a href="WALKTHROUGH_EN.md"><b>English</b></a> •
   <a href="WALKTHROUGH_ZH.md">简体中文</a>
 </p>
 
 
 ### V700 STATUS (Nov 2026) — QUICK REFERENCE
 
-- **Build:** V700 (2026-11-29, `build_v700_ota.py`, stock v630 base, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `8d4a8f49bc94504d7758b075a444a89`). Golden NAA daemon: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`.
-- **Streaming & Local USB Playback:** Native Local USB Player (`fiio-local-player.sh` using `ffmpeg` + `aplay` `pcm_s32le` bit-perfect queue playback, pause/resume/next/prev/seek, embedded `ffmpeg` artwork cached in `/tmp/covers`) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, single endpoint **"FIIO SR11 AirPlay"** on port `5050` via `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink (stream arbitration) · DLNA · Squeezelite orchestrator (requires external binary).
-- **Two-Way Parallel Mode Sync:** Physical rotary knob / IR remote switches sync seamlessly with the Web UI & engine daemons. See [HEADFI_V700_GUIDE.md](../HEADFI_V700_GUIDE.md) for end-user custom upgrade instructions.
+- **Build:** V700 (2026-11-29, `build_v700_ota.py`, stock v630 base, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `08ae0c071fb7edfedd1b490b8041d2c5`, SHA-256 `99c1d7df202e9c49a1366a39a014b22cadc67dc18640ce4e8b2e2309e2b79197`). Golden NAA daemon: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`.
+- **Digital Transport Architecture & Local USB Playback:** FiiO SR11 operates strictly as a **bit-perfect Digital Transport** to your external DAC (one active output: USB Audio / Coaxial / Optical). Fast Native USB Player (`fiio-local-player.sh` using `ffmpeg` + `aplay -B 80000` `pcm_s32le`, atomic `.cmd.lock` + generation guard preventing track-switch collisions, ~140ms ALSA DAC open, pause/resume/next/prev/seek, embedded `ffmpeg` artwork cached in `/tmp/covers`), plus lazy-loaded Web UI tabs & POSIX `get_param()` CGI dispatch · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, single endpoint **"FIIO SR11 AirPlay"** on port `5050` via `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink (stream arbitration) · DLNA · Squeezelite orchestrator (requires external binary).
+- **Two-Way Parallel Mode Sync:** Physical rotary knob / IR remote switches sync seamlessly with the Web UI & engine daemons. See [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md) for end-user custom upgrade instructions.
 - **Native DSD:** HQPlayer Direct SDM plays via `DSD_U32_BE` (ALSA word rate = DSD rate / 32); DoP keeps the PCM path. Devices without DSD capability get a clear refusal instead of a lying start OK.
 - **Security:** telnet/FTP OFF by default (enable via the `enable_debug` flag file). Web API remains no-auth by design on a trusted LAN.
 - **Diagnostics:** after a mode switch the UI polls engine truth for up to 8s and reports a clear error if the engine failed; `naa-status.json` carries an `output_device` field showing the real ALSA route.
@@ -33,7 +33,7 @@ The **FiiO SR11** is equipped with high-grade audiophile connectivity:
 
 ### PART 2: V700 FIRMWARE UPGRADE PROCEDURE (USB 1-FILE ONLY — SAFEST METHOD)
 
-> Note: **IMPORTANT:** Do **not** upgrade firmware through the Web UI. Always use the **1-file USB stick method** so FiiO's bootloader verifies every MD5 chunk automatically before flashing.
+> **IMPORTANT:** Do **not** upgrade firmware through the Web UI. Always use the **1-file USB stick method** so FiiO's bootloader verifies every MD5 chunk automatically before flashing.
 
 1. Download **`SR11_update_v700.zip`** (or rename `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` to `SR11_update_v700.zip`).
 2. Format a USB flash drive as **FAT32** or **exFAT** and copy the single `.zip` file (**do NOT unzip**) to the **root directory** of the USB stick.

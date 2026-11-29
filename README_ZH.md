@@ -1,23 +1,23 @@
 # 飞傲 FiiO SR11 ZenStream 深度定制固件 V700
 
 <p align="center">
-  <a href="README.md">Tiếng Việt</a> |
-  <a href="README_EN.md">English</a> |
-  <a href="README_ZH.md"><b>简体中文</b></a> |
+  <a href="README.md">Tiếng Việt</a> •
+  <a href="README_EN.md">English</a> •
+  <a href="README_ZH.md"><b>简体中文</b></a> •
   <a href="HEADFI_V700_GUIDE.md">Head-Fi Guide</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/letulong/Fiio-SR11-HeadFI/actions/workflows/audit.yml"><img src="https://github.com/letulong/Fiio-SR11-HeadFI/actions/workflows/audit.yml/badge.svg" alt="CI Audit" /></a>
-  <a href="https://github.com/letulong/Fiio-SR11-HeadFI/releases"><img src="https://img.shields.io/github/v/release/letulong/Fiio-SR11-HeadFI?color=blue" alt="Release" /></a>
+  <a href="https://github.com/letulong/FiiO-SR11-ZenStream/actions/workflows/audit.yml"><img src="https://github.com/letulong/FiiO-SR11-ZenStream/actions/workflows/audit.yml/badge.svg" alt="CI Audit" /></a>
+  <a href="https://github.com/letulong/FiiO-SR11-ZenStream/releases"><img src="https://img.shields.io/github/v/release/letulong/FiiO-SR11-ZenStream?color=blue" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/SoC-Ingenic%20X2000%20MIPS-orange.svg" alt="SoC Ingenic X2000" />
-  <img src="https://img.shields.io/badge/Tests-195%20Pass%20(2%20Skip)-brightgreen.svg" alt="Tests 195 Passed" />
+  <img src="https://img.shields.io/badge/Tests-198%20Pass%20(1%20Skip)-brightgreen.svg" alt="Tests 198 Passed" />
 </p>
 
 ---
 
-> **专为飞傲 FiiO SR11 高解析度纯音数播 / 数字转盘 (北京君正 Ingenic X2000 MIPS) 打造的发烧级深度定制固件 V700。**
+> **专为飞傲 FiiO SR11 高解析度纯音数播 / 数字转盘 (北京君正 Ingenic X2000 MIPS) 打造的发烧级深度定制固件 V700。**  
 > 基于飞傲官方 V630/V640 平台深度优化开发，将 FiiO SR11 打造为录音室级别的无损数字音频网桥：黑金奢华响应式 Web 界面、双核 CPU 实时亲和性调度 (Core 1 专用实时音频线程)、ALSA 硬件源码直通 (Bit-Perfect)、支持 USB DAC (最高 PCM 768kHz / DSD512 Native) 与同轴/光纤数字输出 (最高 PCM 192kHz / DoP DSD64)、内置原生 Signalyst HQPlayer 5 网络音频适配器 (`naa-sr11d`)、完整保留 Roon Ready (`libroon.so`)、纯净单设备 AirPlay 2 (`shairport-sync 4.3.4`)、蓝牙 5.0 流媒体仲裁、旋钮 ↔ 网页双向模式同步、规范化动态 USB DAC 识别层 (`/run/fiio/dac.json`) 以及前面板点阵屏同步。请参阅 [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md) 获取完整安装指南。
 
 ---
@@ -32,7 +32,7 @@
 | **音乐曲库管理** | 独立外接存储分区 (`.fiio/db/song.db`)，基于磁盘 UUID 自动识别，完整保护收藏与播放记录 |
 | **闪存芯片保护** | `/usr/data/fiio/log` 挂载于内存 `tmpfs`，彻底杜绝 SPI NAND 闪存磨损与写死 |
 | **官方支持底座** | 飞傲 FiiO SR11 官方固件 V630/V640 (可随时刷回官方固件) |
-| **USB 单文件升级包** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `8d4a8f49bc94504d7758b075a444a89`) |
+| **USB 单文件升级包** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `08ae0c071fb7edfedd1b490b8041d2c5`) |
 | **USB 音频输出** | USB Audio Class 2.0 Host 接口 (支持 PCM 44.1k..768kHz / 32-bit，DSD64..DSD512 源码直通与 DoP) |
 | **同轴与光纤输出** | 君正硬件级 S/PDIF 镀金同轴 RCA + Toslink 光纤 (PCM 44.1k..192kHz / 24-bit，DoP DSD64) |
 | **HQPlayer 5 NAA 引擎** | 原生守护进程 `naa-sr11d` (Ingenic X2000 MIPS32r2, POSIX TCP/UDP 43210, mDNS Avahi, 零硬编码) |
@@ -142,11 +142,11 @@
 
 ## 固件安装与升级指引 (仅限 U 盘单文件升级 — 最安全方案)
 
-> Note: **重要提示：** 请**勿**使用网页 UI 刷机。普通用户请**务必使用 U 盘单文件 (`SR11_update_v700.zip`)** 通过原厂引导程序校验升级。
+> **重要提示：** 请**勿**使用网页 UI 刷机。普通用户请**务必使用 U 盘单文件 (`SR11_update_v700.zip`)** 通过原厂引导程序校验升级。
 
-1. 从 [Head-Fi 社区 Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases) 下载单文件安装包 **`SR11_update_v700.zip`**（MD5 `8d4a8f49bc94504d7758b075a444a89`）。
+1. 从 [Head-Fi 社区 Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases) 下载单文件安装包 **`SR11_update_v700.zip`**（MD5 `08ae0c071fb7edfedd1b490b8041d2c5`）。
 2. 将 U 盘格式化为 **FAT32** 或 **exFAT**，把 `.zip` 文件直接放入 **U 盘根目录**（切勿解压）。
-3. 正常开机 SR11 → 插入机身背部 **USB-A** 口 → 在前面板确认 **Yes** → 保持供电等待约 2 分钟重启进入 **V700**。
+3. 正常开机 SR11 -> 插入机身背部 **USB-A** 口 -> 在前面板确认 **Yes** -> 保持供电等待约 2 分钟重启进入 **V700**。
 4. 浏览器打开 **`http://sr11.local`**（或屏幕显示的 IP）。完整教程详见 [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md)。
 
 ---

@@ -1,23 +1,23 @@
 # FiiO SR11 ZenStream Edition - Custom Firmware V700
 
 <p align="center">
-  <a href="README.md"><b>Tiếng Việt</b></a> |
-  <a href="README_EN.md">English</a> |
-  <a href="README_ZH.md">简体中文</a> |
+  <a href="README.md"><b>Tiếng Việt</b></a> •
+  <a href="README_EN.md">English</a> •
+  <a href="README_ZH.md">简体中文</a> •
   <a href="HEADFI_V700_GUIDE.md">Head-Fi Guide</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/letulong/Fiio-SR11-HeadFI/actions/workflows/audit.yml"><img src="https://github.com/letulong/Fiio-SR11-HeadFI/actions/workflows/audit.yml/badge.svg" alt="CI Audit" /></a>
-  <a href="https://github.com/letulong/Fiio-SR11-HeadFI/releases"><img src="https://img.shields.io/github/v/release/letulong/Fiio-SR11-HeadFI?color=blue" alt="Release" /></a>
+  <a href="https://github.com/letulong/FiiO-SR11-ZenStream/actions/workflows/audit.yml"><img src="https://github.com/letulong/FiiO-SR11-ZenStream/actions/workflows/audit.yml/badge.svg" alt="CI Audit" /></a>
+  <a href="https://github.com/letulong/FiiO-SR11-ZenStream/releases"><img src="https://img.shields.io/github/v/release/letulong/FiiO-SR11-ZenStream?color=blue" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/SoC-Ingenic%20X2000%20MIPS-orange.svg" alt="SoC Ingenic X2000" />
-  <img src="https://img.shields.io/badge/Tests-195%20Pass%20(2%20Skip)-brightgreen.svg" alt="Tests 195 Passed" />
+  <img src="https://img.shields.io/badge/Tests-198%20Pass%20(1%20Skip)-brightgreen.svg" alt="Tests 198 Passed" />
 </p>
 
 ---
 
-> **Bản nâng cấp Firmware Audiophile V700 chuyên sâu dành riêng cho FiiO SR11 (Ingenic X2000 MIPS).**
+> **Bản nâng cấp Firmware Audiophile V700 chuyên sâu dành riêng cho FiiO SR11 (Ingenic X2000 MIPS).**  
 > Phát triển trên nền tảng Firmware V630/V640 chính hãng, biến FiiO SR11 thành Network Audio Transport chuẩn phòng thu: Giao diện Luxury Dark Gold, Ghim lõi CPU thời gian thực, Bit-Perfect ALSA direct hardware, USB DAC (tối đa PCM 768k / DSD512) & Coaxial / Optical (PCM 192k / DoP DSD64), Native Signalyst HQPlayer 5 NAA (`naa-sr11d`), Roon Ready (`libroon.so`), AirPlay 2 đơn tên sạch (`shairport-sync 4.3.4`), Bluetooth 5.0 Sink tự phân xử luồng phát, Đồng bộ Mode 2 chiều Núm vặn ↔ Web UI, Canonical USB DAC Registry (`/run/fiio/dac.json`), và Đồng bộ màn hình LCD ma trận. Xem hướng dẫn cộng đồng đầy đủ tại [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md).
 
 ---
@@ -32,7 +32,7 @@
 | **Lưu trữ Thư viện Nhạc** | Phân vùng USB riêng biệt (`.fiio/db/song.db`), quản lý theo UUID từng ổ đĩa, bảo toàn Favorites & Recent Play |
 | **Bảo vệ Bộ nhớ Flash** | Phân vùng `/usr/data/fiio/log` mount trên RAM tmpfs, ngăn chặn mòn chip nhớ SPI NAND |
 | **Firmware gốc hỗ trợ** | FiiO SR11 Official Firmware V630/V640 (có thể quay về FW gốc bất cứ lúc nào) |
-| **Gói nâng cấp USB (1 file)** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `8d4a8f49bc94504d7758b075a444a89`) |
+| **Gói nâng cấp USB (1 file)** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `08ae0c071fb7edfedd1b490b8041d2c5`) |
 | **Ngõ ra USB Audio** | USB Audio Class 2.0 Host (PCM 44.1k..768kHz / 32-bit, DSD64..DSD512 Native & DoP) |
 | **Ngõ ra Coaxial & Optical** | Ingenic Hardware S/PDIF RCA mạ vàng + Cổng quang Toslink (PCM 44.1k..192kHz / 24-bit, DoP DSD64) |
 | **HQPlayer 5 NAA Engine** | Native Daemon `naa-sr11d` (Ingenic X2000 MIPS32r2, POSIX TCP/UDP 43210, mDNS Avahi, Zero Hardcode) |
@@ -145,11 +145,11 @@
 
 ## CÀI ĐẶT FIRMWARE V700 CHO FIIO SR11 (CHỈ DÙNG USB — AN TOÀN TUYỆT ĐỐI)
 
-> Note: **Lưu ý:** Không nạp firmware qua Web UI hay LAN thủ công. Người dùng **bắt buộc dùng USB 1 file** để máy kiểm tra toàn vẹn checksum trước khi ghi.
+> **Lưu ý:** Không nạp firmware qua Web UI hay LAN thủ công. Người dùng **bắt buộc dùng USB 1 file** để máy kiểm tra toàn vẹn checksum trước khi ghi.
 
-1. Tải đúng 1 file **`SR11_update_v700.zip`** (MD5 `8d4a8f49bc94504d7758b075a444a89`) tại [Releases cộng đồng Head-Fi](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
+1. Tải đúng 1 file **`SR11_update_v700.zip`** (MD5 `08ae0c071fb7edfedd1b490b8041d2c5`) tại [Releases cộng đồng Head-Fi](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
 2. Format USB theo chuẩn **FAT32** hoặc **exFAT**, chép nguyên file `.zip` (không giải nén) vào **thư mục gốc của USB**.
-3. Bật SR11 bình thường → cắm USB vào cổng **USB-A** mặt sau → xác nhận **Yes** trên màn hình máy → chờ ~2 phút máy tự reboot lên **V700**.
+3. Bật SR11 bình thường -> cắm USB vào cổng **USB-A** mặt sau -> xác nhận **Yes** trên màn hình máy -> chờ ~2 phút máy tự reboot lên **V700**.
 4. Mở trình duyệt vào **`http://sr11.local`** (hoặc IP hiển thị trên LCD). Xem hướng dẫn đầy đủ cho Head-Fi tại [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md).
 
 ---

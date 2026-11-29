@@ -50,11 +50,16 @@ CONFIG_FILE="${CONFIG_FILE:-/etc/fiio_config.json}"
 # the factory /etc copy when it exists
 [ -s /usr/data/fiio/config/fiio_config.json ] && CONFIG_FILE=/usr/data/fiio/config/fiio_config.json
 PY_BIN=""
-if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
-    PY_BIN="python3"
-elif command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then
-    PY_BIN="python"
-fi
+_PY_CHECKED=0
+detect_py_bin() {
+    [ "$_PY_CHECKED" -eq 1 ] && return 0
+    _PY_CHECKED=1
+    if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+        PY_BIN="python3"
+    elif command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then
+        PY_BIN="python"
+    fi
+}
 
 
 # Same-Origin Policy enforcement (No wildcard CORS)
@@ -96,18 +101,32 @@ if [ -n "$GATEWAY_INTERFACE" ] || [ -n "$SERVER_SOFTWARE" ]; then
     unset NAA_MOCK_SUCCESS SQUEEZE_MOCK_SUCCESS
 fi
 
-# Fast query param extraction with robust URL decoding (fallback to POSIX printf)
+# Fast POSIX query param extraction (zero subshells when plain ASCII; URL decode only on % or +)
 get_param() {
-    raw=$(echo "$QS" | grep -o -E "(^|&)$1=[^&]+" | head -n 1 | cut -d'=' -f2-)
-    if [ -n "$raw" ]; then
-        if command -v perl >/dev/null 2>&1; then
-            echo "$raw" | perl -pe 's/\+/ /g; s/%([0-9a-fA-F]{2})/chr(hex($1))/eg' 2>/dev/null
-        elif command -v busybox-mod >/dev/null 2>&1; then
-            busybox-mod httpd -d "$raw" 2>/dev/null || printf '%b' "$(echo "$raw" | sed 's/\\/\\\\/g; s/+/ /g; s/%\([0-9a-fA-F]\{2\}\)/\\x\1/g')" 2>/dev/null
-        else
-            printf '%b' "$(echo "$raw" | sed 's/\\/\\\\/g; s/+/ /g; s/%\([0-9a-fA-F]\{2\}\)/\\x\1/g')" 2>/dev/null || echo "$raw"
-        fi
-    fi
+    _gp_raw=""
+    _gp_old_ifs="$IFS"
+    IFS='&'
+    for _gp_kv in $QS; do
+        case "$_gp_kv" in
+            "$1"=*) _gp_raw="${_gp_kv#*=}"; break ;;
+        esac
+    done
+    IFS="$_gp_old_ifs"
+    [ -n "$_gp_raw" ] || return 0
+    case "$_gp_raw" in
+        *%*|*+*)
+            if command -v perl >/dev/null 2>&1; then
+                printf '%s\n' "$_gp_raw" | perl -pe 's/\+/ /g; s/%([0-9a-fA-F]{2})/chr(hex($1))/eg' 2>/dev/null
+            elif command -v busybox-mod >/dev/null 2>&1; then
+                busybox-mod httpd -d "$_gp_raw" 2>/dev/null || printf '%b' "$(printf '%s' "$_gp_raw" | sed 's/\\/\\\\/g; s/+/ /g; s/%\([0-9a-fA-F]\{2\}\)/\\x\1/g')" 2>/dev/null
+            else
+                printf '%b' "$(printf '%s' "$_gp_raw" | sed 's/\\/\\\\/g; s/+/ /g; s/%\([0-9a-fA-F]\{2\}\)/\\x\1/g')" 2>/dev/null || printf '%s' "$_gp_raw"
+            fi
+            ;;
+        *)
+            printf '%s' "$_gp_raw"
+            ;;
+    esac
 }
 
 # Engine-truth work-mode resolution shared by status / player_status /
@@ -536,10 +555,14 @@ fi
 HAS_SEARCH_IDX=0
 case "$ACTION" in
     albums|artists|hires|library|favorites)
-        if [ -f "$DB_PATH" ]; then
-            HAS_SEARCH_IDX=$(/usr/bin/sqlite3 "$DB_PATH" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='SONG_SEARCH' LIMIT 1;" 2>/dev/null || echo 0)
-            [ -z "$HAS_SEARCH_IDX" ] && HAS_SEARCH_IDX=0
-        fi
+        case "$QS" in
+            *search=*)
+                if [ -f "$DB_PATH" ]; then
+                    HAS_SEARCH_IDX=$(/usr/bin/sqlite3 "$DB_PATH" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='SONG_SEARCH' LIMIT 1;" 2>/dev/null || echo 0)
+                    [ -z "$HAS_SEARCH_IDX" ] && HAS_SEARCH_IDX=0
+                fi
+                ;;
+        esac
         ;;
 esac
 
@@ -703,30 +726,10 @@ detect_active_streaming() {
         fi
     fi
 
-    # 4. Detect Active Network Streaming Connections
+    # 4-5. Detect Active Network Streaming Connections ONLY for matching external mode (avoids 3-4 netstat walks on local/naa/bt)
     AIRPLAY_CLIENT=""
-    _ap_conn=$(netstat -tn 2>/dev/null | grep -E ':(5000)\s+' | grep 'ESTABLISHED' | head -n1)
-    if [ -n "$_ap_conn" ]; then
-        AIRPLAY_CLIENT=$(echo "$_ap_conn" | awk '{print $5}' | cut -d: -f1)
-    fi
-
     ROON_CLIENT=""
-    _rn_conn=$(netstat -tn 2>/dev/null | grep -E ':(9111|9200|9300|9330|9331|9332)[[:space:]]+' | grep 'ESTABLISHED' | head -n1)
-    if [ -z "$_rn_conn" ] && [ "$HW_MODE" = "6" ]; then
-        # libroon.so RAAT server binds an ephemeral TCP port (not fixed 9111..9300)
-        _rn_conn=$(netstat -tn 2>/dev/null | awk '/ESTABLISHED/ && $4 !~ /:(21|22|23|53|80|8080|5000|5050|6600|43210)$/ && $5 !~ /^127\.0\.0\.1:/ {print; exit}')
-    fi
-    if [ -n "$_rn_conn" ]; then
-        ROON_CLIENT=$(echo "$_rn_conn" | awk '{print $5}' | cut -d: -f1)
-    fi
-
     DLNA_CLIENT=""
-    _dl_conn=$(netstat -tn 2>/dev/null | grep -E ':(49152|8200)\s+' | grep 'ESTABLISHED' | head -n1)
-    if [ -n "$_dl_conn" ]; then
-        DLNA_CLIENT=$(echo "$_dl_conn" | awk '{print $5}' | cut -d: -f1)
-    fi
-
-    # 5. Synthesize External Stream State
     case "$HW_MODE" in
         8|naa) # Signalyst HQPlayer NAA
             if [ -n "$HQP_CLIENT" ] || [ "$ALSA_IS_RUNNING" = "true" ] || [ "$ALSA_RUNNING" = "true" ]; then
@@ -757,6 +760,8 @@ detect_active_streaming() {
             fi
             ;;
         5) # Apple AirPlay
+            _ap_conn=$(netstat -tn 2>/dev/null | grep -E ':(5000)\s+' | grep 'ESTABLISHED' | head -n1)
+            [ -n "$_ap_conn" ] && AIRPLAY_CLIENT=$(echo "$_ap_conn" | awk '{print $5}' | cut -d: -f1)
             if [ -n "$AIRPLAY_CLIENT" ] || [ "$ALSA_IS_RUNNING" = "true" ]; then
                 EXT_STREAM_ACTIVE=true
                 EXT_SERVICE="airplay"
@@ -770,6 +775,8 @@ detect_active_streaming() {
             fi
             ;;
         4) # DLNA / UPnP
+            _dl_conn=$(netstat -tn 2>/dev/null | grep -E ':(49152|8200)\s+' | grep 'ESTABLISHED' | head -n1)
+            [ -n "$_dl_conn" ] && DLNA_CLIENT=$(echo "$_dl_conn" | awk '{print $5}' | cut -d: -f1)
             if [ -n "$DLNA_CLIENT" ] || [ "$ALSA_IS_RUNNING" = "true" ]; then
                 EXT_STREAM_ACTIVE=true
                 EXT_SERVICE="dlna"
@@ -783,6 +790,13 @@ detect_active_streaming() {
             fi
             ;;
         6) # Roon Ready
+            _ns_out=$(netstat -tn 2>/dev/null)
+            _rn_conn=$(printf '%s\n' "$_ns_out" | grep -E ':(9111|9200|9300|9330|9331|9332)[[:space:]]+' | grep 'ESTABLISHED' | head -n1)
+            if [ -z "$_rn_conn" ]; then
+                # libroon.so RAAT server binds an ephemeral TCP port (not fixed 9111..9300)
+                _rn_conn=$(printf '%s\n' "$_ns_out" | awk '/ESTABLISHED/ && $4 !~ /:(21|22|23|53|80|8080|5000|5050|6600|43210)$/ && $5 !~ /^127\.0\.0\.1:/ {print; exit}')
+            fi
+            [ -n "$_rn_conn" ] && ROON_CLIENT=$(echo "$_rn_conn" | awk '{print $5}' | cut -d: -f1)
             if [ -n "$ROON_CLIENT" ] || [ "$ALSA_IS_RUNNING" = "true" ]; then
                 EXT_STREAM_ACTIVE=true
                 EXT_SERVICE="roon"
@@ -829,9 +843,6 @@ if [ "$ACTION" = "status" ]; then
         IP=$(ip -4 addr show eth1 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | head -n1)
     fi
     if [ -z "$IP" ]; then
-        IP=$(get_wlan_client_ip)
-    fi
-    if [ -z "$IP" ]; then
         IP=$(ifconfig eth1 2>/dev/null | awk '/inet addr:/{print $2}' | cut -d: -f2 | head -n1)
     fi
     if [ -z "$IP" ]; then
@@ -863,14 +874,28 @@ if [ "$ACTION" = "status" ]; then
     
     if [ -n "$USB_DEV" ] && [ -b "$USB_DEV" ]; then
         USB_MOUNTED=true
-        PARENT=$(lsblk -no PKNAME "$USB_DEV" 2>/dev/null)
-        [ -z "$PARENT" ] && PARENT=$(basename "$USB_DEV" | sed 's/[0-9]*$//')
-        USB_VENDOR=$(cat /sys/block/$PARENT/device/vendor 2>/dev/null | xargs)
-        USB_MODEL=$(cat /sys/block/$PARENT/device/model 2>/dev/null | xargs)
-        USB_LABEL=$(lsblk -no LABEL "$USB_DEV" 2>/dev/null)
-        [ -z "$USB_LABEL" ] && USB_LABEL=$(blkid "$USB_DEV" 2>/dev/null | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p')
-        USB_UUID=$(lsblk -no UUID "$USB_DEV" 2>/dev/null)
-        [ -z "$USB_UUID" ] && USB_UUID=$(blkid "$USB_DEV" 2>/dev/null | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+        _USB_META="/dev/shm/fiio_usb_meta_${USB_DEV##*/}"
+        _USB_LOADED=0
+        if [ -z "$TEST_DIR" ] && [ -f "$_USB_META" ] && [ "$NOW_S" -gt 0 ] 2>/dev/null; then
+            _UM_AGE=$((NOW_S - $(stat -c %Y "$_USB_META" 2>/dev/null || echo 0)))
+            if [ "$_UM_AGE" -ge 0 ] && [ "$_UM_AGE" -lt 30 ]; then
+                IFS='|' read -r USB_VENDOR USB_MODEL USB_LABEL USB_UUID < "$_USB_META" 2>/dev/null && _USB_LOADED=1
+            fi
+        fi
+        if [ "$_USB_LOADED" -eq 0 ]; then
+            PARENT=$(lsblk -no PKNAME "$USB_DEV" 2>/dev/null)
+            [ -z "$PARENT" ] && PARENT=$(basename "$USB_DEV" | sed 's/[0-9]*$//')
+            USB_VENDOR=$(cat /sys/block/$PARENT/device/vendor 2>/dev/null | xargs)
+            USB_MODEL=$(cat /sys/block/$PARENT/device/model 2>/dev/null | xargs)
+            USB_LABEL=$(lsblk -no LABEL "$USB_DEV" 2>/dev/null)
+            USB_UUID=$(lsblk -no UUID "$USB_DEV" 2>/dev/null)
+            if [ -z "$USB_LABEL" ] && [ -z "$USB_UUID" ]; then
+                _BLK=$(blkid "$USB_DEV" 2>/dev/null)
+                USB_LABEL=$(printf '%s\n' "$_BLK" | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p')
+                USB_UUID=$(printf '%s\n' "$_BLK" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+            fi
+            [ -z "$TEST_DIR" ] && printf '%s|%s|%s|%s\n' "$USB_VENDOR" "$USB_MODEL" "$USB_LABEL" "$USB_UUID" > "$_USB_META" 2>/dev/null || true
+        fi
         DF_INFO=$(df -h /media/MUSIK 2>/dev/null | tail -n 1)
         USB_TOTAL=$(echo "$DF_INFO" | awk '{print $2}')
         USB_USED=$(echo "$DF_INFO" | awk '{print $3}')
@@ -943,7 +968,19 @@ if [ "$ACTION" = "status" ]; then
     
     SONG_COUNT=0
     if [ -f "$DB_PATH" ]; then
-        SONG_COUNT=$(/usr/bin/sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM SONG;" 2>/dev/null || echo 0)
+        _SC_CACHE="/dev/shm/fiio_song_count"
+        _DB_SIG=$(stat -c '%Y_%s' "$DB_PATH" 2>/dev/null || echo "")
+        _C_RES=""
+        if [ -z "$TEST_DIR" ] && [ -n "$_DB_SIG" ] && [ -f "$_SC_CACHE" ]; then
+            read -r _C_SIG _C_VAL < "$_SC_CACHE" 2>/dev/null || true
+            [ "$_C_SIG" = "$_DB_SIG" ] && [ -n "$_C_VAL" ] && _C_RES="$_C_VAL"
+        fi
+        if [ -n "$_C_RES" ]; then
+            SONG_COUNT="$_C_RES"
+        else
+            SONG_COUNT=$(/usr/bin/sqlite3 "$DB_PATH" "SELECT COUNT(*) FROM SONG;" 2>/dev/null || echo 0)
+            [ -z "$TEST_DIR" ] && [ -n "$_DB_SIG" ] && printf '%s %s\n' "$_DB_SIG" "${SONG_COUNT:-0}" > "$_SC_CACHE" 2>/dev/null || true
+        fi
     fi
 
     HAS_COVER=false
@@ -1225,10 +1262,11 @@ if [ "$ACTION" = "cover" ]; then
             fi
             
             # 3. Extract embedded artwork directly from this specific file
+            detect_py_bin
             if [ -n "$PY_BIN" ] && [ -f "/usr/local/bin/fiio-cover-extract.py" ]; then
                 "$PY_BIN" /usr/local/bin/fiio-cover-extract.py "$RESOLVED_PATH" "$TRK_CACHE" 2>/dev/null
             elif [ -x /usr/bin/ffmpeg ]; then
-                ffmpeg -y -i "$RESOLVED_PATH" -an -vcodec copy -frames:v 1 -update 1 "$TRK_CACHE" >/dev/null 2>&1
+                ffmpeg -nostdin -y -i "$RESOLVED_PATH" -an -vcodec copy -frames:v 1 -update 1 "$TRK_CACHE" </dev/null >/dev/null 2>&1
             fi
             
             if [ "$SIZE_PARAM" = "thumb" ] && [ -s "$THUMB_CACHE" ]; then
@@ -2087,7 +2125,7 @@ if [ "$ACTION" = "recent" ]; then
     case "$OFFSET" in ''|*[!0-9]*) OFFSET=0 ;; esac
     
     if [ -f "$DB_PATH" ]; then
-        /usr/bin/sqlite3 "$DB_PATH" "SELECT coalesce(json_group_array(json_object(
+        _rec_out=$(/usr/bin/sqlite3 "$DB_PATH" "SELECT coalesce(json_group_array(json_object(
             'id', s.ID,
             'title', coalesce(nullif(s.TITLE, ''), s.NAME, 'Unknown Title'),
             'artist', coalesce(nullif(s.ARTIST, ''), 'Unknown Artist'),
@@ -2099,7 +2137,8 @@ if [ "$ACTION" = "recent" ]; then
             'bits', s.BIT_PER_SAMPLE,
             'track', s.TRACK,
             'is_fav', (CASE WHEN m.ID IS NOT NULL THEN 1 ELSE 0 END)
-        )), '[]') FROM RECENT_PLAY r JOIN SONG s ON r.PATH = s.PATH LEFT JOIN MY_LOVE m ON s.PATH = m.PATH ORDER BY r.PLAY_TIME DESC LIMIT $LIMIT OFFSET $OFFSET;" 2>/dev/null
+        )), '[]') FROM RECENT_PLAY r JOIN SONG s ON r.PATH = s.PATH LEFT JOIN MY_LOVE m ON s.PATH = m.PATH ORDER BY r.PLAY_TIME DESC LIMIT $LIMIT OFFSET $OFFSET;" 2>/dev/null)
+        [ -n "$_rec_out" ] && printf '%s\n' "$_rec_out" || echo "[]"
         exit 0
     fi
     echo "[]"
@@ -2107,19 +2146,8 @@ if [ "$ACTION" = "recent" ]; then
 fi
 
 # 12. FiiO SR11 Dedicated Master Audiophile Settings Endpoints
-CONFIG_FILE="${CONFIG_FILE:-/etc/fiio_config.json}"
-# live config preference (2026-11-15): the persistent owner config wins over
-# the factory /etc copy when it exists
-[ -s /usr/data/fiio/config/fiio_config.json ] && CONFIG_FILE=/usr/data/fiio/config/fiio_config.json
-PY_BIN=""
-if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
-    PY_BIN="python3"
-elif command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then
-    PY_BIN="python"
-fi
-
-
 if [ "$ACTION" = "get_settings" ] || [ "$ACTION" = "get_fiio_config" ]; then
+    detect_py_bin
     echo "Content-Type: application/json"
     echo ""
     
@@ -2408,6 +2436,7 @@ fi
 
 # 13. Save Dedicated FiiO Settings Endpoint (UAPP Advanced Tweak Engine)
 if [ "$ACTION" = "save_settings" ] || [ "$ACTION" = "save_fiio_config" ]; then
+    detect_py_bin
     echo "Content-Type: application/json"
     echo ""
     
@@ -2722,6 +2751,8 @@ if [ "$ACTION" = "rescan_library" ] || [ "$ACTION" = "rescan" ]; then
     for _ix in /usr/data/fiio/scripts/fiio-music-indexer.py /usr/local/bin/fiio-music-indexer.py "$SCRIPT_DIR/../../scripts/fiio-music-indexer.py"; do
         [ -f "$_ix" ] && INDEXER_PY="$_ix" && break
     done
+    detect_py_bin
+    rm -f /dev/shm/fiio_song_count /dev/shm/counts.cache /dev/shm/fiio_status_cache 2>/dev/null || true
     if [ -n "$PY_BIN" ] && [ -n "$INDEXER_PY" ]; then
         nohup "$PY_BIN" "$INDEXER_PY" </dev/null > /tmp/indexer.log 2>&1 &
     elif [ -n "$INDEXER_SH" ]; then
@@ -2730,7 +2761,7 @@ if [ "$ACTION" = "rescan_library" ] || [ "$ACTION" = "rescan" ]; then
         echo '{"status": "error", "message": "Không tìm thấy tiến trình quét thư viện nhạc"}'
         exit 0
     fi
-    command -v mpc >/dev/null 2>&1 && mpc update USB >/dev/null 2>&1 &
+    command -v mpc >/dev/null 2>&1 && mpc update USB </dev/null >/dev/null 2>&1 &
     echo "{\"status\": \"ok\", \"message\": \"Bắt đầu quét lại toàn bộ kho nhạc từ ổ cứng USB...\"}"
     exit 0
 fi
@@ -3001,7 +3032,7 @@ if [ "$ACTION" = "play_track" ]; then
                 printf '%s\n' "$REAL_PATH" > "$_Q_TMP"
                 _matched_idx=0
             fi
-            if run_privileged "$LOCAL_PLAYER" play_queue "$_Q_TMP" "$_matched_idx" >/dev/null 2>&1; then
+            if run_privileged "$LOCAL_PLAYER" play_queue "$_Q_TMP" "$_matched_idx" </dev/null >/dev/null 2>&1; then
                 rm -f "$_Q_TMP" 2>/dev/null || true
             else
                 rm -f "$_Q_TMP" 2>/dev/null || true
@@ -3015,7 +3046,7 @@ if [ "$ACTION" = "play_track" ]; then
         
         if [ -f "$DB_PATH" ]; then
             P_ESC=$(echo "$REAL_PATH" | sed "s/'/''/g")
-            /usr/bin/sqlite3 "$DB_PATH" "INSERT OR REPLACE INTO RECENT_PLAY (SONG_ID, PATH, PLAY_TIME) SELECT ID, PATH, strftime('%s','now') FROM SONG WHERE PATH = '$P_ESC' LIMIT 1; DELETE FROM RECENT_PLAY WHERE ID NOT IN (SELECT ID FROM RECENT_PLAY ORDER BY PLAY_TIME DESC LIMIT 100);" 2>/dev/null &
+            /usr/bin/sqlite3 "$DB_PATH" "CREATE TABLE IF NOT EXISTS RECENT_PLAY (ID INTEGER PRIMARY KEY AUTOINCREMENT, SONG_ID INTEGER UNIQUE, PATH TEXT UNIQUE, PLAY_TIME INTEGER); INSERT OR REPLACE INTO RECENT_PLAY (SONG_ID, PATH, PLAY_TIME) SELECT ID, PATH, strftime('%s','now') FROM SONG WHERE PATH = '$P_ESC' LIMIT 1; DELETE FROM RECENT_PLAY WHERE ID NOT IN (SELECT ID FROM RECENT_PLAY ORDER BY PLAY_TIME DESC LIMIT 100);" </dev/null >/dev/null 2>&1 &
         fi
         echo "{\"status\": \"ok\", \"message\": \"Playing track\", \"path\": \"$(json_escape "$REAL_PATH")\"}"
     else
@@ -3543,6 +3574,7 @@ if [ "$ACTION" = "wifi_connect" ]; then
     SSID=""
     PASS=""
     if command -v python3 >/dev/null 2>&1; then
+        detect_py_bin
         WIFI_CONF=$(FIIO_WIFI_BODY="$BODY" "$PY_BIN" -c '
 import os, json, urllib.parse
 body = os.environ.get("FIIO_WIFI_BODY", "").strip()
@@ -3722,12 +3754,14 @@ if [ "$ACTION" = "set_output" ]; then
 $(mpc outputs 2>/dev/null | sed -E -n 's/^Output ([0-9]+) \((.+)\) is (.+)$/\1|\2|\3/p')
 EOF
 
+        _out_ok=1
         if [ "$DEV" = "usb" ]; then
             if [ -n "$USB_OUT_ID" ]; then
                 mpc enable "$USB_OUT_ID" >/dev/null 2>&1
                 [ -n "$INTERNAL_OUT_ID" ] && mpc disable "$INTERNAL_OUT_ID" >/dev/null 2>&1
                 echo "{\"status\": \"ok\", \"mode\": \"usb\", \"output_id\": $USB_OUT_ID, \"device\": \"$(json_escape "${USB_ALSA_IDENT:-hw:USB}")\", \"message\": \"Đã chuyển sang ngõ xuất USB DAC Bit-Perfect\"}"
             else
+                _out_ok=0
                 echo '{"status": "error", "mode": "usb", "message": "Chưa kết nối USB DAC hoặc ngõ xuất USB chưa sẵn sàng"}'
             fi
         elif [ "$DEV" = "hdmi" ] || [ "$DEV" = "spdif" ] || [ "$DEV" = "internal" ] || [ "$DEV" = "coax" ] || [ "$DEV" = "opt" ]; then
@@ -3736,6 +3770,7 @@ EOF
                 mpc enable "$INTERNAL_OUT_ID" >/dev/null 2>&1
                 echo "{\"status\": \"ok\", \"mode\": \"$DEV\", \"output_id\": $INTERNAL_OUT_ID, \"device\": \"$(json_escape "${INTERNAL_ALSA_IDENT:-hw:Internal}")\", \"message\": \"Đã chuyển sang ngõ xuất kỹ thuật số nội bộ\"}"
             else
+                _out_ok=0
                 echo "{\"status\": \"error\", \"mode\": \"$DEV\", \"message\": \"Không tìm thấy ngõ xuất âm thanh nội bộ\"}"
             fi
         elif [ "$DEV" = "both" ]; then
@@ -3743,6 +3778,7 @@ EOF
             [ -n "$INTERNAL_OUT_ID" ] && mpc enable "$INTERNAL_OUT_ID" >/dev/null 2>&1
             echo '{"status": "ok", "mode": "both", "message": "Đã kích hoạt xuất song song cả USB DAC và ngõ nội bộ"}'
         else
+            _out_ok=0
             echo '{"status": "error", "message": "Invalid output dev"}'
         fi
     else
@@ -3775,8 +3811,8 @@ EOF
         fi
     fi
 
-    # Update FiiO Hardware SQLite sysconfig.db for LCD front panel sync
-    if [ -f "/usr/data/fiio/db/sysconfig.db" ] && command -v sqlite3 >/dev/null 2>&1; then
+    # Update FiiO Hardware SQLite sysconfig.db for LCD front panel sync ONLY on valid output change
+    if [ "${_out_ok:-0}" -eq 1 ] && [ -f "/usr/data/fiio/db/sysconfig.db" ] && command -v sqlite3 >/dev/null 2>&1; then
         if [ "$DEV" = "usb" ]; then
             sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET OUT_DEV = 3 WHERE ID = 1;" 2>/dev/null || true
         elif [ "$DEV" = "coax" ] || [ "$DEV" = "spdif" ] || [ "$DEV" = "internal" ]; then
@@ -3784,14 +3820,14 @@ EOF
         elif [ "$DEV" = "opt" ]; then
             sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET OUT_DEV = 2 WHERE ID = 1;" 2>/dev/null || true
         fi
-        [ -x /usr/local/bin/fiio-sr11-display.sh ] && /usr/local/bin/fiio-sr11-display.sh sync >/dev/null 2>&1 || true
+        [ -x /usr/local/bin/fiio-sr11-display.sh ] && /usr/local/bin/fiio-sr11-display.sh sync </dev/null >/dev/null 2>&1 &
     fi
     # Restart local USB player onto the newly selected ALSA device if currently playing
-    if ! command -v mpc >/dev/null 2>&1 && [ -n "$LOCAL_PLAYER" ]; then
+    if [ "${_out_ok:-0}" -eq 1 ] && ! command -v mpc >/dev/null 2>&1 && [ -n "$LOCAL_PLAYER" ]; then
         _lp_cur=$("$LOCAL_PLAYER" status 2>/dev/null | cut -d'|' -f1)
         if [ "$_lp_cur" = "playing" ]; then
-            "$LOCAL_PLAYER" pause >/dev/null 2>&1 || true
-            "$LOCAL_PLAYER" resume >/dev/null 2>&1 || true
+            "$LOCAL_PLAYER" pause </dev/null >/dev/null 2>&1 || true
+            "$LOCAL_PLAYER" resume </dev/null >/dev/null 2>&1 || true
         fi
     fi
     exit 0
@@ -4340,7 +4376,7 @@ EOJ
                 sleep 0.3
                 _i=$((_i + 1))
             done
-        ) &
+        ) </dev/null >/dev/null 2>&1 &
     fi
 
     }
@@ -4742,26 +4778,21 @@ if [ "$ACTION" = "signal_path" ]; then
         fi
     fi
     
-    # 4. Check Config
+    # 4. Check Config (pure POSIX — no python subprocess)
     CONF_FILE="${CONFIG_FILE:-/etc/fiio_config.json}"
     SOX_MODE="native"
     DSD_MODE="dop"
     VOL_MODE="bitperfect"
     RAM_PLAY="false"
     if [ -f "$CONF_FILE" ]; then
-        CONF_VARS=$("$PY_BIN" -c "
-import json
-try:
-    with open('$CONF_FILE') as f:
-        d = json.load(f)
-    print(str(d.get('resample_mode', 'native')) + '|' + str(d.get('dsd_mode', 'dop')) + '|' + str(d.get('vol_mode', 'bitperfect')) + '|' + str(d.get('ram_playback', False)).lower())
-except Exception:
-    pass
-" 2>/dev/null)
-        if [ -n "$CONF_VARS" ]; then
-            IFS='|' read -r SOX_MODE DSD_MODE VOL_MODE RAM_PLAY <<EOF
-$CONF_VARS
-EOF
+        _v=$(sed -n 's/.*"resample_mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONF_FILE" 2>/dev/null | head -n1)
+        [ -n "$_v" ] && SOX_MODE="$_v"
+        _v=$(sed -n 's/.*"dsd_mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONF_FILE" 2>/dev/null | head -n1)
+        [ -n "$_v" ] && DSD_MODE="$_v"
+        _v=$(sed -n 's/.*"vol_mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CONF_FILE" 2>/dev/null | head -n1)
+        [ -n "$_v" ] && VOL_MODE="$_v"
+        if grep -q '"ram_playback"[[:space:]]*:[[:space:]]*true' "$CONF_FILE" 2>/dev/null; then
+            RAM_PLAY="true"
         fi
     fi
     
@@ -4916,6 +4947,7 @@ EOJ
 fi
 
 if [ "$ACTION" = "restore_config" ]; then
+    detect_py_bin
     echo "Content-Type: application/json"
     echo ""
     
