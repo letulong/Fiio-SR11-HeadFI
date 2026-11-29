@@ -28,7 +28,7 @@ If you discover a security vulnerability or potential exploit:
 1. **Do not open a public issue.**
 2. Send an email to the lead maintainer: **Le Tu Long** at `longmkt1988@gmail.com`.
 3. Please include:
-   - Description of the vulnerability and attack vector.
-   - Proof-of-concept steps or payload.
-   - Target configuration or firmware version.
+ - Description of the vulnerability and attack vector.
+ - Proof-of-concept steps or payload.
+ - Target configuration or firmware version.
 4. You will receive an acknowledgment within 48 hours, followed by a remediation and security patch plan.

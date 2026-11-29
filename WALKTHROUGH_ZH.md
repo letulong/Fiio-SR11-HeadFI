@@ -2,9 +2,9 @@
 ## 飞傲 FiiO SR11 ZenStream 深度定制固件 V700 (2026年11月)
 
 <p align="center">
-  <a href="WALKTHROUGH.md">Tiếng Việt</a> •
-  <a href="WALKTHROUGH_EN.md">English</a> •
-  <a href="WALKTHROUGH_ZH.md"><b>简体中文</b></a>
+ <a href="WALKTHROUGH.md">Tiếng Việt</a> •
+ <a href="WALKTHROUGH_EN.md">English</a> •
+ <a href="WALKTHROUGH_ZH.md"><b>简体中文</b></a>
 </p>
 
 
@@ -32,7 +32,7 @@
 
 ### 第二部分：V700 定制固件升级步骤 (仅限 U 盘单文件升级 — 最安全方案)
 
->  **重要提示：** 请**勿**尝试通过网页 UI 升级固件。普通用户请**务必使用 U 盘单文件方式**，由飞傲原厂引导程序自动完成双重校验后刷写。
+> **重要提示：** 请**勿**尝试通过网页 UI 升级固件。普通用户请**务必使用 U 盘单文件方式**，由飞傲原厂引导程序自动完成双重校验后刷写。
 
 1. 下载单个安装包：**`SR11_update_v700.zip`**（或将 `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` 重命名为 `SR11_update_v700.zip`）。
 2. 将 U 盘格式化为 **FAT32** 或 **exFAT**，把 `.zip` 压缩包直接复制到 **U 盘根目录**（**切勿解压**）。
@@ -40,7 +40,7 @@
 4. 前面板屏幕出现 `v700` 更新提示后，旋转/按压旋钮确认 **Yes**。
 5. 保持稳定供电，耐心等待约 **2 分钟**（切勿断电或拔出 U 盘），机器将自动重启进入 ZenStream V700。
 6. 拔出 U 盘，浏览器访问 **`http://sr11.local`**（或屏幕显示的 IP 地址）即可使用。
-   - **回滚官方固件：** 将飞傲官方固件 zip（如 `SR11_update_v630.zip` / `v640`）放入 U 盘根目录按同样方法刷入即可。
+ - **回滚官方固件：** 将飞傲官方固件 zip（如 `SR11_update_v630.zip` / `v640`）放入 U 盘根目录按同样方法刷入即可。
 
 ---
 
@@ -51,18 +51,18 @@
 #### 1. 搭配外接 USB DAC (飞傲、iFi、拓品 Topping、Chord、双木三林 SMSL 等)
 1. 将解码器接入机身背部 USB-A 接口。
 2. 在 Web 控制台进入 **音频输出设置 (Audio Output Settings)**：
-   - 输出设备：选择 `USB Audio DAC`。
-   - DSD 模式：选择 `DoP (DSD-over-PCM)` 或 `Native DSD 源码直通`。
-   - 音量模式：选择 `Bit-Perfect 源码直通 (100% Unity Gain)`。
+ - 输出设备：选择 `USB Audio DAC`。
+ - DSD 模式：选择 `DoP (DSD-over-PCM)` 或 `Native DSD 源码直通`。
+ - 音量模式：选择 `Bit-Perfect 源码直通 (100% Unity Gain)`。
 3. 前面板点阵屏将即时显示：
-   `[USB]  PCM 192k  BP` 或 `[USB]  DSD128  BP`。
+ `[USB] PCM 192k BP` 或 `[USB] DSD128 BP`。
 
 #### 2. 使用同轴 (Coaxial RCA) 或光纤 (Optical Toslink) 输出
 1. 将 75 欧姆同轴线或光纤线接入功放或解码器。
 2. 在 Web 控制台选择：
-   - `Coaxial RCA (S/PDIF)` 或 `Optical Toslink`。
+ - `Coaxial RCA (S/PDIF)` 或 `Optical Toslink`。
 3. 前面板点阵屏即刻同步为：
-   `[COAX]  PCM 192k  BP` 或 `[OPT]  PCM 96k  BP`。
+ `[COAX] PCM 192k BP` 或 `[OPT] PCM 96k BP`。
 
 ---
 
@@ -100,14 +100,14 @@ FiiO SR11 ZenStream 整合了全方位的无线与本地流媒体协议：
 ### 第六部分：常见问题排查与应急指引
 
 1. **外接 USB DAC 无声音输出：**
-   - 检查 DAC 电源是否开启并切换至 USB 输入模式。
-   - 在 Web 界面打开 **信号路径检查器 (Signal Path Inspector)**：确认 ALSA 状态是否点亮紫色五角星 `PURPLE STAR • LOSSLESS BIT-PERFECT VERIFIED`。
+ - 检查 DAC 电源是否开启并切换至 USB 输入模式。
+ - 在 Web 界面打开 **信号路径检查器 (Signal Path Inspector)**：确认 ALSA 状态是否点亮紫色五角星 `PURPLE STAR • LOSSLESS BIT-PERFECT VERIFIED`。
 2. **前面板 LCD 点阵屏未及时刷新：**
-   - 终端执行同步命令：`fiio-sr11-display.sh sync`。
+ - 终端执行同步命令：`fiio-sr11-display.sh sync`。
 3. **应急热点自动救援模式 (更换网络环境或带出户外)：**
-   - 若 SR11 开机后 20 秒内无法连接已保存的 Wi-Fi，系统将自动开启应急配置热点：
-     - **热点名称 (SSID)：** `FiiO-SR11-Setup`
-     - **屏幕显示：** `SETUP / 10.0.0.10`
-     - 用手机连接此热点，浏览器访问 `http://10.0.0.10`，即可扫描并连入新的家庭 Wi-Fi。
+ - 若 SR11 开机后 20 秒内无法连接已保存的 Wi-Fi，系统将自动开启应急配置热点：
+ - **热点名称 (SSID)：** `FiiO-SR11-Setup`
+ - **屏幕显示：** `SETUP / 10.0.0.10`
+ - 用手机连接此热点，浏览器访问 `http://10.0.0.10`，即可扫描并连入新的家庭 Wi-Fi。
 4. **恢复出厂设置：**
-   - 浏览器直接访问 `/cgi-bin/api.cgi?action=restore_config` 或在控制台“设置”选项卡点击 **恢复默认设置**。
+ - 浏览器直接访问 `/cgi-bin/api.cgi?action=restore_config` 或在控制台“设置”选项卡点击 **恢复默认设置**。
