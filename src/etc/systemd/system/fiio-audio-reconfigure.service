@@ -1,0 +1,13 @@
+[Unit]
+Description=FiiO SR11 Dynamic Audio Reconfiguration
+After=sound.target
+StartLimitIntervalSec=10
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/fiio-apply-config.sh
+RemainAfterExit=no
+
+[Install]
+WantedBy=sound.target

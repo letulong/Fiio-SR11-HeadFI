@@ -1,0 +1,87 @@
+name: Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate shell syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n install.sh
+          for f in src/scripts/*.sh src/etc/NetworkManager/dispatcher.d/*.sh; do
+            [ -f "$f" ] && bash -n "$f"
+          done
+          sh -n src/www/cgi-bin/api.cgi
+
+      - name: Validate Python syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/*.py src/scripts/*.py tests/*.py
+          # N76: the OTA builders live at the repo ROOT and silently escaped CI
+          python3 -m py_compile build_v700_ota.py build_custom_v640_ota.py
+
+      - name: Validate inline JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_script = False
+                  self.parts = []
+                  self.scripts = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.in_script = True
+                      self.parts = []
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.in_script:
+                      self.scripts.append("".join(self.parts))
+                      self.in_script = False
+              def handle_data(self, data):
+                  if self.in_script:
+                      self.parts.append(data)
+
+          for html in ("src/www/index.html", "src/www/kiosk.html"):
+              parser = Scripts()
+              parser.feed(Path(html).read_text(encoding="utf-8"))
+              out = Path("/tmp") / (Path(html).stem + ".js")
+              out.write_text("\n".join(parser.scripts), encoding="utf-8")
+              print(out)
+          PY
+          node --check /tmp/index.js
+          node --check /tmp/kiosk.js
+
+      - name: Reject stale source paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! grep -R --line-number -E 'src/(cgi-bin|daemon)/|/daemon/audiophile_daemon\.sh|http://\{host\}/cgi-bin/api\.cgi' install.sh src README.md WALKTHROUGH.md
+
+      - name: Install test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip install -r requirements-test.txt
+
+      - name: Run runtime & unit test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover tests -v

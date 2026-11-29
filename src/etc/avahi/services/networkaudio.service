@@ -1,0 +1,17 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">FiiO SR11 NAA</name>
+  <service>
+    <type>_networkaudio._tcp</type>
+    <port>43210</port>
+    <txt-record>daemon=Signalyst Network Audio Daemon</txt-record>
+    <txt-record>version=5.1.5</txt-record>
+    <txt-record>protocol=5</txt-record>
+  </service>
+  <service>
+    <type>_naa._tcp</type>
+    <port>43210</port>
+    <txt-record>name=FiiO SR11 NAA</txt-record>
+  </service>
+</service-group>

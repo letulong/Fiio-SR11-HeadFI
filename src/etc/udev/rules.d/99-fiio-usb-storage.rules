@@ -1,0 +1,9 @@
+# =============================================================================
+# FiiO SR11 ZenStream Automatic USB Storage Mount & Library Sync Rule
+# =============================================================================
+# For systemd systems, delegate mount lifecycle to systemd template unit to prevent
+# blocking udev event loop. For non-systemd embedded targets, fallback to RUN+.
+# =============================================================================
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd[a-z][0-9]*", TEST=="/run/systemd/system", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fiio-usb-mount@%k.service"
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd[a-z][0-9]*", TEST!="/run/systemd/system", RUN+="/usr/local/bin/fiio-usb-mount.sh add %k"
+ACTION=="remove", SUBSYSTEM=="block", KERNEL=="sd[a-z][0-9]*", RUN+="/usr/local/bin/fiio-usb-mount.sh remove %k"

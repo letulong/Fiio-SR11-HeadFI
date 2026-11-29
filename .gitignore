@@ -1,0 +1,90 @@
+# Zig cache
+.zig-cache/
+tools/zig_cache/
+tools/zig_cache_local/
+scratch_test_tcp.py
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Build & Distribution Artifacts
+dist/
+build/
+*.zip
+!FiiO_SR11_ZenStream_V640_Custom_OTA.zip
+!FiiO_SR11_ZenStream_V700_Custom_OTA.zip
+*.squashfs
+!zenstream_rootfs.squashfs
+!recovery_rootfs_auto.squashfs
+!v700_rootfs.squashfs
+!rec_v700.squashfs
+*.tar
+/tmp/
+extracted_rootfs/
+manifest_*.txt
+test_hostapd.conf
+test_udhcpd.conf
+test_upload.txt
+clean_fiio_init.sh
+fiio_init_from_device.sh
+check_firmware_url.py
+check_sqfs_win.py
+test_scan_script.py
+test_hostapd_write.py
+api_patched.cgi
+recovery_bin
+xImage_*
+!xImage_v640
+!xImage_v700
+
+# Reverse-engineering & Scratch Investigation Tools
+tools/disasm_*
+tools/find_*
+tools/inspect_*
+tools/read_got.py
+tools/print_sections.py
+tools/fast_test_lan.py
+tools/get_recovery_log.py
+tools/get_latest_ota_log.py
+tools/get_project_dir.py
+tools/trace_udisk_update.py
+tools/wait_for_v640.py
+tools/patch_*.py
+tools/networkaudiod*
+tools/analyze_naa*
+!tools/analyze_naa_pcap.py
+tools/read_naa*
+
+# Ignore large raw packet captures at repository root
+/zenstream_*.pcap
+/*.pcap
+!docs/*.pcap
+
+# Local Toolchains & Temp Build Artifacts
+tools/zig*
+tools/sqlite*
+tools/test_mips*
+tools/hello_*
+tools/naa-sr11d
+src/naa-sr11d/naa-sr11d
+src/naa-sr11d/naa-sr11d-host
+src/naa-sr11d/naa-sr11d-host-paced
+docs/naa_live.log
+tools/disas_*
+tools/trace_*
+
+# Environment & Local Secrets
+.env
+.env.local
+.env.*.local
+
+# Local agent tooling artifacts
+.agents/
+skills-lock.json

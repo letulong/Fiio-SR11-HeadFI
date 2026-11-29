@@ -1,0 +1,20 @@
+[Unit]
+Description=ZenStream Adaptive ZRAM Compressed Swap
+After=local-fs.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '\
+    modprobe zram 2>/dev/null || exit 0; \
+    MEM_KB=$(awk "/MemTotal/{print \$2}" /proc/meminfo 2>/dev/null); \
+    SIZE_MB=32; \
+    [ -n "$MEM_KB" ] && [ "$MEM_KB" -gt 262144 ] && SIZE_MB=64; \
+    DEV=$(zramctl --find --size "${SIZE_MB}M" 2>/dev/null) || exit 0; \
+    mkswap "$DEV" >/dev/null 2>&1 && swapon -p 100 "$DEV" >/dev/null 2>&1; \
+    sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true'
+ExecStop=/bin/sh -c 'for d in $(awk "/zram/{print \$1}" /proc/swaps 2>/dev/null); do swapoff "$d" 2>/dev/null && zramctl --reset "$d" 2>/dev/null; done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

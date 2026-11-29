@@ -1,0 +1,18 @@
+{
+  "name": "FiiO SR11 ZenStream",
+  "short_name": "ZenStream",
+  "description": "FiiO SR11 Reference Audiophile Transport Controller",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08090c",
+  "theme_color": "#08090c",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=FiiO SR11 USB Storage Auto-Mount for %I
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/fiio-usb-mount.sh add %I
+ExecStop=/usr/local/bin/fiio-usb-mount.sh remove %I
+
+[Install]
+WantedBy=multi-user.target

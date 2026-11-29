@@ -1,0 +1,12 @@
+[Unit]
+Description=FiiO SR11 Intelligent Wi-Fi & Hotspot Watchdog
+After=network.target sound.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/fiio-wifi-watchdog.sh daemon
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

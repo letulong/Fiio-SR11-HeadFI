@@ -1,0 +1,8 @@
+# =============================================================================
+# FiiO SR11 ZenStream Dynamic USB Audio DAC Hotplug Resolver Rule
+# =============================================================================
+# For systemd systems, delegate reconfiguration to fiio-audio-reconfigure.service
+# to prevent blocking udev event loop. Fall back to RUN+ when systemd is absent.
+# =============================================================================
+ACTION=="add|remove", SUBSYSTEM=="sound", KERNEL=="controlC*", TEST=="/run/systemd/system", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fiio-audio-reconfigure.service"
+ACTION=="add|remove", SUBSYSTEM=="sound", KERNEL=="controlC*", TEST!="/run/systemd/system", RUN+="/usr/local/bin/fiio-apply-config.sh"

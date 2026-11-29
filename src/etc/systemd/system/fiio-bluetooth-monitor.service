@@ -1,0 +1,13 @@
+[Unit]
+Description=FiiO SR11 Bluetooth Audio Metadata Monitor
+After=fiio-bluetooth-init.service bluetooth.service
+Wants=fiio-bluetooth-init.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/fiio-bluetooth-monitor.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

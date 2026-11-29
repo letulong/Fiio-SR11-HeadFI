@@ -1,0 +1,26 @@
+{
+  "image": "rec_v700.squashfs",
+  "size": 13258752,
+  "md5": "f1ab80a2c3ed839e7a5369944d36829f",
+  "sha256": "4eb9b3b49124d1c16104beb92adf56d3b92fd78932a210d1b1414a5690bd3d12",
+  "compression": "lzo",
+  "block_size": 131072,
+  "http_host": "192.168.1.31",
+  "http_port": 8765,
+  "rootfs": {
+    "path": "v700_rootfs.squashfs",
+    "size": 59621376,
+    "md5": "c68cf591fc3a7ed3d637c5a85cf78ea2"
+  },
+  "kernel": {
+    "path": "xImage_v700",
+    "size": 4014144,
+    "md5": "66e17c032ba3bd79f6bb4223f76c20ec"
+  },
+  "base_recovery": {
+    "path": "recovery_rootfs_auto.squashfs",
+    "md5": "91a60c77032c3cb65e7b92ecf9b30aa9"
+  },
+  "note": "Supersedes the session-built recovery md5 771a6ea711fbe76dd585a382f33f04dc (never committed). Read-back MD5 in flash scripts is derived from the artifact files at runtime, not from constants.",
+  "generator": "tools/make_recovery_v700.py"
+}

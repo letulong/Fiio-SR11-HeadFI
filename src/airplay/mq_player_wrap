@@ -1,0 +1,6 @@
+#!/bin/sh
+# ZenStream: vendor AirPlay neutralizer - bind-mounted over /usr/bin/mq_player
+# LD_PRELOAD makes avahi_client_new() return NULL, the exact failure path
+# mq_player's embedded shairport 1.1.2 already handles: no mDNS registration.
+export LD_PRELOAD=/usr/data/fiio/lib/libnoavahi.so
+exec /usr/data/fiio/player/mq_player "$@"

@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>FiiO SR11 · ZenStream</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0c10">
+<style>
+:root{
+  --bg:#0a0c10;--bg2:#0e1117;--bg3:#141822;--bg4:#1a1f2b;
+  --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.12);
+  --txt:#e8eaf0;--txt2:#9aa3b5;--txt3:#5c6577;
+  --gold:#d4af37;--gold2:#f5d470;--gold-dim:rgba(212,175,55,.14);
+  --emerald:#10b981;--emerald-dim:rgba(16,185,129,.12);
+  --ruby:#e0455e;--azure:#3b82f6;--copper:#ea580c;
+  --r:14px;--r-sm:9px;
+  --nav-w:216px;--side-r:264px;
+  --font:'Segoe UI',system-ui,-apple-system,sans-serif;
+  --mono:'SF Mono','Cascadia Code',Consolas,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font-family:var(--font);font-size:14px;overflow:hidden}
+
+/* ============ LAYOUT ============ */
+#app{display:grid;grid-template-rows:1fr 84px;height:100vh}
+#top{display:grid;grid-template-columns:var(--nav-w) 1fr var(--side-r);overflow:hidden}
+
+/* ============ NAV (left) ============ */
+nav{background:var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto;padding:16px 0 12px}
+.brand{padding:4px 20px 14px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.brand h1{font-size:15px;letter-spacing:.22em;font-weight:800;background:linear-gradient(135deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.brand small{color:var(--txt3);font-size:9px;letter-spacing:.3em;text-transform:uppercase}
+.ngroup{margin:10px 0 2px;padding:0 20px;font-size:9.5px;letter-spacing:.18em;color:var(--txt3);text-transform:uppercase;font-weight:700}
+.nbtn{display:flex;align-items:center;gap:10px;margin:1px 10px;padding:8px 10px;border-radius:var(--r-sm);color:var(--txt2);cursor:pointer;transition:all .15s;border:1px solid transparent;font-size:13px;user-select:none}
+.nbtn:hover{background:var(--bg3);color:var(--txt)}
+.nbtn.active{background:var(--gold-dim);color:var(--gold2);border-color:rgba(212,175,55,.25);font-weight:600}
+.nbtn .ic{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:inherit}
+.nbtn .dot{width:6px;height:6px;border-radius:50%;background:var(--emerald);margin-left:auto;box-shadow:0 0 8px var(--emerald);flex-shrink:0}
+.spacer{flex:1}
+.pwr{margin:8px 10px 0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pwr button{padding:7px 4px;border-radius:var(--r-sm);border:1px solid var(--line2);background:var(--bg3);color:var(--txt2);font-size:11px;cursor:pointer;font-family:var(--font)}
+.pwr button:hover{border-color:var(--ruby);color:var(--ruby)}
+
+/* ============ MAIN (center) ============ */
+main{overflow-y:auto;padding:20px 26px 30px;scroll-behavior:smooth}
+main::-webkit-scrollbar,nav::-webkit-scrollbar,#side::-webkit-scrollbar{width:8px}
+main::-webkit-scrollbar-thumb,nav::-webkit-scrollbar-thumb,#side::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:4px}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.ph h2{font-size:19px;font-weight:800}
+.ph .sub{color:var(--txt3);font-size:12px;margin-top:2px}
+.hact{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:7px 14px;border-radius:20px;border:1px solid var(--line2);background:var(--bg3);color:var(--txt2);font-size:12px;cursor:pointer;font-family:var(--font);transition:all .15s}
+.chip:hover{border-color:var(--gold);color:var(--gold2)}
+.chip.gold{background:var(--gold-dim);border-color:rgba(212,175,55,.4);color:var(--gold2);font-weight:600}
+
+/* cards grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+.card{background:var(--bg3);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:all .18s;position:relative}
+.card:hover{transform:translateY(-3px);border-color:rgba(212,175,55,.35);box-shadow:0 8px 28px rgba(0,0,0,.45)}
+.card .cv{aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,var(--bg4),var(--bg2));font-size:44px;color:var(--gold);position:relative}
+.card .cv img{width:100%;height:100%;object-fit:cover}
+.card .cb{padding:10px 12px 12px}
+.card .ct{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .cs{font-size:11px;color:var(--txt3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{position:absolute;top:8px;right:8px;background:rgba(10,12,16,.85);border:1px solid var(--line2);border-radius:6px;padding:2px 7px;font-size:9.5px;color:var(--gold2);font-family:var(--mono)}
+
+/* rows (songs) */
+.rows{display:flex;flex-direction:column;gap:2px}
+.row{display:grid;grid-template-columns:34px 1fr auto auto;align-items:center;gap:12px;padding:9px 12px;border-radius:var(--r-sm);cursor:pointer;transition:background .12s}
+.row:hover{background:var(--bg3)}
+.row .no{color:var(--txt3);font-family:var(--mono);font-size:12px;text-align:center}
+.row .rt{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .ra{font-size:11.5px;color:var(--txt3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .fmt{font-family:var(--mono);font-size:10px;color:var(--gold);background:var(--gold-dim);padding:2px 8px;border-radius:10px;white-space:nowrap}
+.row .dur{font-family:var(--mono);font-size:11px;color:var(--txt3)}
+
+/* sources */
+.src-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.src{background:var(--bg3);border:1px solid var(--line);border-radius:var(--r);padding:18px;cursor:pointer;transition:all .18s;position:relative;overflow:hidden}
+.src:hover{border-color:var(--line2);transform:translateY(-2px)}
+.src.active{border-color:var(--gold);background:linear-gradient(160deg,var(--gold-dim),var(--bg3));box-shadow:0 0 30px rgba(212,175,55,.12)}
+.src .si{font-size:26px;margin-bottom:10px}
+.src h3{font-size:14.5px;font-weight:800}
+.src p{font-size:11.5px;color:var(--txt3);margin-top:5px;line-height:1.5}
+.src .live{position:absolute;top:12px;right:12px;display:flex;align-items:center;gap:5px;font-size:9.5px;color:var(--emerald);font-weight:700;letter-spacing:.08em}
+.src .live i{width:7px;height:7px;border-radius:50%;background:var(--emerald);box-shadow:0 0 10px var(--emerald);animation:pl 1.4s infinite}
+@keyframes pl{50%{opacity:.35}}
+
+/* sections in system pages */
+.sect{background:var(--bg3);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:14px}
+.sect h3{font-size:13.5px;font-weight:800;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.sect .desc{font-size:11.5px;color:var(--txt3);margin-bottom:12px;line-height:1.5}
+.pills{display:flex;flex-wrap:wrap;gap:7px}
+.pill{padding:7px 15px;border-radius:18px;border:1px solid var(--line2);background:var(--bg2);color:var(--txt2);font-size:12px;cursor:pointer;transition:all .13s;font-family:var(--font)}
+.pill:hover{border-color:var(--gold)}
+.pill.on{background:var(--gold-dim);border-color:var(--gold);color:var(--gold2);font-weight:700}
+
+/* wifi list */
+.wifi{display:flex;align-items:center;gap:12px;padding:11px 14px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:7px;cursor:pointer}
+.wifi:hover{border-color:var(--gold)}
+.wifi .sig{font-family:var(--mono);color:var(--gold);font-size:12px;min-width:38px}
+.wifi .ssid{font-weight:700;font-size:13px;flex:1}
+.wifi .sec{font-size:10px;color:var(--txt3)}
+
+/* telemetry strip right */
+#side{background:var(--bg2);border-left:1px solid var(--line);padding:16px;overflow-y:auto}
+.tcard{background:var(--bg3);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;margin-bottom:10px}
+.tcard .tl{font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--txt3);font-weight:700;margin-bottom:6px}
+.tcard .tv{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--gold2)}
+.tcard .tv small{font-size:11px;color:var(--txt3);font-weight:400}
+.trow{display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0;color:var(--txt2)}
+.trow b{font-family:var(--mono);font-weight:600;color:var(--txt)}
+.sigpath{font-size:10.5px;line-height:1.9;font-family:var(--mono)}
+.sigpath .ok{color:var(--emerald)} .sigpath .star{color:var(--gold);font-weight:700}
+
+/* ============ NOW PLAYING (bottom) ============ */
+#np{background:linear-gradient(180deg,var(--bg3),var(--bg2));border-top:1px solid var(--line2);display:flex;align-items:center;gap:16px;padding:0 22px}
+#np .npc{width:56px;height:56px;border-radius:10px;overflow:hidden;background:var(--bg4);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;border:1px solid var(--line2)}
+#np .npc img{width:100%;height:100%;object-fit:cover}
+#np .npi{flex:1;min-width:0}
+#np .npt{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np .npa{font-size:12px;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+#np .npf{display:flex;gap:8px;margin-top:5px;align-items:center;flex-wrap:wrap}
+.tag{font-family:var(--mono);font-size:9.5px;padding:2px 8px;border-radius:9px;background:var(--bg4);border:1px solid var(--line2);color:var(--txt2)}
+.tag.gold{color:var(--gold2);border-color:rgba(212,175,55,.35)}
+.tag.em{color:var(--emerald);border-color:rgba(16,185,129,.35)}
+#np .ctrl{display:flex;gap:6px;align-items:center;flex-shrink:0}
+.cbtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:var(--bg3);color:var(--txt);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.cbtn:hover{border-color:var(--gold);color:var(--gold2)}
+.cbtn.main{width:50px;height:50px;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#0a0c10;font-size:18px;border:none;font-weight:800}
+#np .outsel{flex-shrink:0;text-align:right}
+#np .outsel .ol{font-size:9px;letter-spacing:.14em;color:var(--txt3);text-transform:uppercase}
+#np .outsel .ov{font-family:var(--mono);font-size:12px;color:var(--gold2);cursor:pointer;padding:4px 10px;border:1px solid var(--line2);border-radius:8px;margin-top:3px}
+#np .outsel .ov:hover{border-color:var(--gold)}
+
+/* empty state */
+.empty{text-align:center;padding:60px 20px;color:var(--txt3)}
+.empty .ei{margin-bottom:14px;opacity:.4;color:var(--gold)}
+.empty h3{color:var(--txt2);font-size:15px;font-weight:700;margin-bottom:6px}
+.empty p{font-size:12.5px;max-width:420px;margin:0 auto;line-height:1.6}
+
+/* toast */
+#toasts{position:fixed;bottom:100px;right:20px;z-index:99;display:flex;flex-direction:column;gap:8px}
+.toast{background:rgba(14,17,23,.96);border:1px solid var(--gold);border-radius:var(--r-sm);padding:12px 18px;font-size:12.5px;color:var(--gold2);box-shadow:0 8px 30px rgba(0,0,0,.6);animation:tin .25s;max-width:340px}
+.toast.err{border-color:var(--ruby);color:#f08ca0}
+@keyframes tin{from{transform:translateX(30px);opacity:0}}
+
+/* lang btn */
+#langBtn{position:fixed;top:12px;right:12px;z-index:98;padding:5px 12px;border-radius:16px;border:1px solid rgba(212,175,55,.45);background:rgba(10,12,16,.9);color:var(--gold2);font-weight:700;font-size:11.5px;cursor:pointer;font-family:var(--font)}
+
+/* modal */
+#modalBg{position:fixed;inset:0;background:rgba(5,7,10,.8);z-index:90;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+#modalBg.show{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--line2);border-radius:16px;padding:24px;max-width:520px;width:92%;max-height:80vh;overflow-y:auto}
+.modal h3{font-size:16px;margin-bottom:12px;color:var(--gold2)}
+.modal input{width:100%;padding:11px 14px;border-radius:var(--r-sm);border:1px solid var(--line2);background:var(--bg);color:var(--txt);font-size:14px;font-family:var(--font);margin:8px 0 14px}
+.modal input:focus{outline:none;border-color:var(--gold)}
+
+/* responsive */
+@media(max-width:1100px){#top{grid-template-columns:var(--nav-w) 1fr}#side{display:none}}
+@media(max-width:760px){
+  #top{grid-template-columns:64px 1fr}
+  nav .ngroup,.brand small,.nbtn span{display:none}
+  .nbtn{justify-content:center;padding:10px 0}
+  .brand h1{font-size:11px;text-align:center}
+  #np{flex-wrap:wrap;height:auto;padding:10px 14px;gap:10px}
+  #np .npc{width:40px;height:40px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="top">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+  <aside id="side"></aside>
+ </div>
+ <footer id="np"></footer>
+</div>
+<button id="themeBtn" onclick="cycleTheme()" title="Theme" style="position:fixed;top:12px;right:56px;z-index:98;width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.3);cursor:pointer;background:linear-gradient(135deg,var(--gold2),var(--gold));transition:all .2s"></button>
+<button id="langBtn" onclick="cycleLang()" style="min-width:44px;text-align:center">EN</button>
+<div id="toasts"></div>
+<div id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" id="modalBox"></div></div>
+
+<script>
+
+const THEMES = {
+  gold:    { accent:"#d4af37", accent2:"#f5d470", dim:"rgba(212,175,55,.14)" },
+  azure:   { accent:"#3b82f6", accent2:"#93c5fd", dim:"rgba(59,130,246,.14)" },
+  emerald: { accent:"#10b981", accent2:"#6ee7b7", dim:"rgba(16,185,129,.14)" },
+  ruby:    { accent:"#f43f5e", accent2:"#fda4af", dim:"rgba(244,63,94,.14)" },
+  copper:  { accent:"#ea580c", accent2:"#fdba74", dim:"rgba(234,88,12,.14)" },
+  cyan:    { accent:"#06b6d4", accent2:"#67e8f9", dim:"rgba(6,182,212,.14)" },
+  amber:   { accent:"#f59e0b", accent2:"#fcd34d", dim:"rgba(245,158,11,.14)" },
+};
+function applyTheme(name) {
+  const th = THEMES[name] || THEMES.gold;
+  const r = document.documentElement.style;
+  r.setProperty('--gold', th.accent);
+  r.setProperty('--gold2', th.accent2);
+  r.setProperty('--gold-dim', th.dim);
+  r.setProperty('--emerald', th.accent);
+  localStorage.setItem('zs_theme', name);
+}
+function cycleTheme() {
+  const names = Object.keys(THEMES);
+  const cur = localStorage.getItem('zs_theme') || 'gold';
+  const idx = names.indexOf(cur);
+  const next = names[(idx + 1) % names.length];
+  applyTheme(next);
+  toast(t('th_' + next) || next);
+}
+
+/* ================= i18n (native, EN default) ================= */
+const L = {
+en:{
+ library:"Library",radio:"Live Radio",sources:"Sources",system:"System",albums:"Albums",artists:"Artists",songs:"Songs",
+ hisres:"DSD & Hi-Res",usb:"USB Folder",listen:"Listen",output:"Output",network:"Network & Wi-Fi",advanced:"Advanced Config",
+ reboot:"Reboot",shutdown:"Power Off",search:"Search…",playAll:"Play All",noUsb:"No USB Drive Connected",
+ noUsbSub:"Plug a USB drive into the rear USB port to load your music library.",noResults:"No results found",
+ nowPlaying:"Now Playing",idle:"Idle",bitPerfect:"BIT-PERFECT",mode:"Mode",active:"ACTIVE",
+ naa:"HQPlayer NAA",naaD:"Signalyst Network Audio Adapter · High-speed bit-perfect endpoint for HQPlayer 5",
+ roon:"Roon Ready",roonD:"RAAT protocol direct decoding from Roon Core",
+ airplay:"AirPlay",airplayD:"Bit-exact wireless streaming via Shairport Sync",
+ dlna:"DLNA / UPnP",dlnaD:"Bit-perfect UPnP renderer for mConnect, BubbleUPnP, Audirvana",
+ lms:"Squeezelite / LMS",lmsD:"LMS / Lyrion client with native DSD and PCM streaming",
+ bt:"Bluetooth HD",btD:"A2DP Sink supporting aptX HD and LDAC bit-exact receiver",
+ local:"USB Storage Playback",localD:"Direct hardware decoding from USB flash/SSD (DSD256, 384kHz PCM)",
+ switching:"Switching…",switched:"Switched to",cpu:"CPU",ram:"RAM",temp:"Temp",
+ device:"Device",signalPath:"Signal Path",status:"Status",scan:"Scan Wi-Fi",name:"Name",format:"Format",standby:"Standby",mode_key:"Mode",freq2:"Freq",dac:"DAC",temp2:"Temp",uptime2:"Uptime",output2:"Output",
+ connected:"Connected",ip:"IP",signal:"Signal",wifiPass:"Wi-Fi password",connect:"Connect",cancel:"Cancel",
+ confirmReboot:"Reboot the FiiO SR11?",confirmOff:"Power off the FiiO SR11?",
+ saveApply:"Save & Apply",saved:"Saved & applied!",outUsb:"USB DAC",outCoax:"Coaxial",outOpt:"Optical",outBoth:"Coax+Opt",
+ dsdMode:"DSD Decoding",dop:"DoP (DSD over PCM)",native:"Native DSD",d2p:"DSD→PCM (DXD 176.4k)",
+ volMode:"Volume",bitperfect:"Bit-Perfect (0 dBFS)",hardware:"Hardware DAC mixer",software:"Software 64-bit float",
+ sleepTimer:"Sleep Timer",setMin:"Set minutes",timerSet:"Sleep timer set",timerCancel:"Timer cancelled",
+ ej:"Safe Eject",ejected:"Drive ejected safely",rescan:"Rescan Library",scanning:"Scanning…",
+ freq:"Frequency",governor:"Governor",uptime:"Uptime",storage:"Storage",
+ pureAudio:"Pure Audio Blackout",
+ pureAudioDesc:"Turn off front LCD display and status LEDs to eliminate high-frequency EMI noise",
+ pureAudioOn:"Enable Pure Audio Blackout",
+ pureAudioOff:"Standard Display",
+ engineDesc:"ALSA Real-Time Kernel Engine (Ingenic XBurst Dual-Core)",
+ playing:"Playing",
+ playingAll:"Playing all tracks",
+ clock:"Clock",
+ live:"LIVE",
+ play:"Play",
+ variousArtists:"Various Artists",
+ noDac:"No USB DAC Connected",
+ connecting:"Connecting…",
+ rebooting:"Rebooting FiiO SR11…",
+ poweringOff:"Powering off FiiO SR11…",
+ optSaved:"Saved & Applied",
+ optFailed:"Action Failed",
+ netTitle:"Network",
+ netInterface:"Interface",
+ wired:"Wired",
+ offline:"Offline",
+ th_gold:"Obsidian Gold",th_azure:"Deep Ocean",th_emerald:"Forest Emerald",th_ruby:"Crimson Ruby",th_copper:"Vintage Copper",th_cyan:"Arctic Cyan",th_amber:"Warm Amber",
+ pair_title:"Secure Pairing",pair_hint:"Enter the 6-digit PIN currently shown on the SR11 front display.",pair_ok:"Pair",pair_cancel:"Later",pair_six:"Please enter exactly 6 digits.",pair_wrong:"Wrong or expired PIN — read the new code on the display.",pair_bad:"Pairing failed. Try again.",pair_done:"Paired! Reloading…", netMoved:"Device moved to a new IP — opening it…", saved:"Saved",
+},
+vi:{
+ library:"Thư Viện",radio:"Radio Trực Tuyến",sources:"Nguồn Phát",system:"Hệ Thống",albums:"Albums",artists:"Nghệ Sĩ",songs:"Bài Hát",
+ hisres:"DSD & Hi-Res",usb:"Thư Mục USB",listen:"Nghe Nhạc",output:"Cổng Xuất",network:"Mạng & Wi-Fi",advanced:"Cấu Hình Chuyên Sâu",
+ reboot:"Khởi Động Lại",shutdown:"Tắt Nguồn",search:"Tìm kiếm…",playAll:"Phát Tất Cả",noUsb:"Chưa Kết Nối Ổ Cứng USB",
+ noUsbSub:"Cắm ổ cứng USB vào cổng phía sau máy để tải kho nhạc.",noResults:"Không tìm thấy kết quả",
+ nowPlaying:"Đang Phát",idle:"Nghỉ",bitPerfect:"BIT-PERFECT",mode:"Chế Độ",active:"ĐANG CHẠY",
+ naa:"HQPlayer NAA",naaD:"Signalyst Network Audio Adapter · Đầu cuối bit-perfect chuyên dụng cho HQPlayer 5",
+ roon:"Roon Ready",roonD:"Giao thức RAAT giải mã trực tiếp bit-perfect từ Roon Core",
+ airplay:"AirPlay",airplayD:"Truyền dẫn không dây chuẩn bit qua Shairport Sync",
+ dlna:"DLNA / UPnP",dlnaD:"Bộ giải mã UPnP chuẩn bit cho mConnect, BubbleUPnP, Audirvana",
+ lms:"Squeezelite / LMS",lmsD:"Trình phát LMS / Lyrion giải mã native DSD và PCM",
+ bt:"Bluetooth HD",btD:"A2DP Sink hỗ trợ aptX HD và LDAC độ trung thực cao",
+ local:"Trình Phát USB",localD:"Giải mã phần cứng trực tiếp từ ổ USB (DSD256, 384kHz PCM)",
+ switching:"Đang chuyển…",switched:"Đã chuyển sang",cpu:"CPU",ram:"RAM",temp:"Nhiệt độ",
+ device:"Thiết Bị",signalPath:"Đường Tín Hiệu",status:"Trạng Thái",scan:"Quét Wi-Fi",name:"Tên",format:"Định Dạng",standby:"Chờ",mode_key:"Chế Độ",freq2:"Tần Số",dac:"DAC",temp2:"Nhiệt",uptime2:"Uptime",output2:"Cổng Xuất",
+ connected:"Đã kết nối",ip:"IP",signal:"Sóng",wifiPass:"Mật khẩu Wi-Fi",connect:"Kết Nối",cancel:"Hủy",
+ confirmReboot:"Khởi động lại FiiO SR11?",confirmOff:"Tắt nguồn FiiO SR11?",
+ saveApply:"Lưu & Áp Dụng",saved:"Đã lưu và áp dụng!",outUsb:"USB DAC",outCoax:"Coaxial",outOpt:"Optical",outBoth:"Coax+Opt",
+ dsdMode:"Giải Mã DSD",dop:"DoP (DSD qua PCM)",native:"Native DSD",d2p:"DSD→PCM (DXD 176.4k)",
+ volMode:"Âm Lượng",bitperfect:"Bit-Perfect (0 dBFS)",hardware:"Mixer DAC phần cứng",software:"Phần mềm 64-bit",
+ sleepTimer:"Hẹn Giờ Tắt",setMin:"Đặt số phút",timerSet:"Đã hẹn giờ",timerCancel:"Đã hủy hẹn giờ",
+ ej:"Ngắt An Toàn",ejected:"Đã ngắt ổ cứng an toàn",rescan:"Quét Lại Thư Viện",scanning:"Đang quét…",
+ freq:"Tần Số",governor:"Chế Độ Xung",uptime:"Uptime",storage:"Lưu Trữ",
+ pureAudio:"Pure Audio Blackout",
+ pureAudioDesc:"Hạ độ sáng màn hình LCD và tắt đèn LED nhằm triệt tiêu hoàn toàn xung nhiễu EMI cao tần",
+ pureAudioOn:"Kích Hoạt Pure Audio Blackout",
+ pureAudioOff:"Hiển Thị Tiêu Chuẩn",
+ engineDesc:"Nhân Real-Time ALSA (Ingenic XBurst Dual-Core)",
+ playing:"Đang phát",
+ playingAll:"Đang phát tất cả",
+ clock:"Xung Nhịp",
+ live:"TRỰC TIẾP",
+ play:"Phát",
+ variousArtists:"Nhiều Nghệ Sĩ",
+ noDac:"Chưa kết nối USB DAC",
+ connecting:"Đang kết nối…",
+ rebooting:"Đang khởi động lại FiiO SR11…",
+ poweringOff:"Đang tắt nguồn FiiO SR11…",
+ optSaved:"Đã lưu & áp dụng",
+ optFailed:"Thao tác thất bại",
+ netTitle:"Kết Nối Mạng",
+ netInterface:"Cổng Mạng",
+ wired:"Cáp LAN",
+ offline:"Ngoại tuyến",
+ th_gold:"Vàng Obsidian",th_azure:"Biển Sâu",th_emerald:"Lục Bảo",th_ruby:"Hồng Ngọc",th_copper:"Đồng Cổ",th_cyan:"Lam Bắc Cực",th_amber:"Hổ Phách Ấm",
+ pair_title:"Ghép Nối Bảo Mật",pair_hint:"Nhập mã PIN 6 số đang hiển thị trên màn hình mặt trước SR11.",pair_ok:"Ghép Nối",pair_cancel:"Để Sau",pair_six:"Vui lòng nhập đúng 6 chữ số.",pair_wrong:"Sai hoặc hết hạn — hãy đọc mã mới trên màn hình máy.",pair_bad:"Ghép nối thất bại. Thử lại.",pair_done:"Đã ghép nối! Đang tải lại…", netMoved:"Máy đã chuyển sang IP mới — đang mở…", saved:"Đã lưu",
+},
+zh:{
+ library:"\u97f3\u4e50\u5e93",radio:"\u5728\u7ebf\u7535\u53f0",sources:"\u97f3\u6e90",system:"\u7cfb\u7edf",albums:"\u4e13\u8f91",artists:"\u827a\u672f\u5bb6",songs:"\u6b4c\u66f2",
+ hisres:"DSD & Hi-Res",usb:"USB \u6587\u4ef6\u5939",listen:"\u8046\u542c",output:"\u8f93\u51fa",network:"\u7f51\u7edc & Wi-Fi",advanced:"\u9ad8\u7ea7\u8bbe\u7f6e",
+ reboot:"\u91cd\u542f",shutdown:"\u5173\u673a",search:"\u641c\u7d22\u2026",playAll:"\u64ad\u653e\u5168\u90e8",noUsb:"\u672a\u8fde\u63a5USB\u5b58\u50a8\u8bbe\u5907",
+ noUsbSub:"\u8bf7\u5c06USB\u5b58\u50a8\u8bbe\u5907\u63d2\u5165\u673a\u8eab\u80cc\u9762\u7684USB\u63a5\u53e3\u4ee5\u52a0\u8f7d\u97f3\u4e50\u5e93\u3002",noResults:"\u672a\u627e\u5230\u7ed3\u679c",
+ nowPlaying:"\u6b63\u5728\u64ad\u653e",idle:"\u5f85\u673a",bitPerfect:"\u6bd4\u7279\u5b8c\u7f8e",mode:"\u6a21\u5f0f",active:"\u8fd0\u884c\u4e2d",
+ naa:"HQPlayer NAA",naaD:"Signalyst \u7f51\u7edc\u97f3\u9891\u9002\u914d\u5668 · HQPlayer 5 \u4e13\u7528 bit-perfect \u7ec8\u7aef",
+ roon:"Roon Ready",roonD:"RAAT \u534f\u8bae\u76f4\u63a5\u4ece Roon Core \u89e3\u7801",
+ airplay:"AirPlay",airplayD:"Shairport Sync \u65e0\u7ebf\u65e0\u635f\u97f3\u9891\u4e32\u6d41",
+ dlna:"DLNA / UPnP",dlnaD:"\u652f\u6301 mConnect\u3001BubbleUPnP\u3001Audirvana \u7684 bit-perfect UPnP \u6e32\u67d3\u5668",
+ lms:"Squeezelite / LMS",lmsD:"\u652f\u6301\u539f\u751f DSD \u4e0e PCM \u7684 LMS / Lyrion \u7ec8\u7aef",
+ bt:"\u84dd\u7259\u9ad8\u4fdd\u771f",btD:"A2DP Sink \u652f\u6301 aptX HD / LDAC \u9ad8\u6e05\u63a5\u6536",
+ local:"USB \u672c\u5730\u64ad\u653e",localD:"\u76f4\u63a5\u786c\u4ef6\u89e3\u7801 USB \u5b58\u50a8\u4e2d\u7684 DSD256 / 384kHz PCM",
+ switching:"\u5207\u6362\u4e2d\u2026",switched:"\u5df2\u5207\u6362\u5230",cpu:"CPU",ram:"\u5185\u5b58",temp:"\u6e29\u5ea6",
+ device:"\u8bbe\u5907",signalPath:"\u4fe1\u53f7\u8def\u5f84",status:"\u72b6\u6001",scan:"\u626b\u63cfWi-Fi",name:"\u540d\u79f0",format:"\u683c\u5f0f",standby:"\u5f85\u673a",mode_key:"\u6a21\u5f0f",freq2:"\u9891\u7387",dac:"DAC",temp2:"\u6e29\u5ea6",uptime2:"\u8fd0\u884c\u65f6\u95f4",output2:"\u8f93\u51fa",
+ connected:"\u5df2\u8fde\u63a5",ip:"IP",signal:"\u4fe1\u53f7",wifiPass:"Wi-Fi \u5bc6\u7801",connect:"\u8fde\u63a5",cancel:"\u53d6\u6d88",
+ confirmReboot:"\u91cd\u542f FiiO SR11\uff1f",confirmOff:"\u5173\u95ed FiiO SR11 \u7535\u6e90\uff1f",
+ saveApply:"\u4fdd\u5b58\u5e76\u5e94\u7528",saved:"\u5df2\u4fdd\u5b58\u5e76\u5e94\u7528\uff01",outUsb:"USB DAC",outCoax:"\u540c\u8f74",outOpt:"\u5149\u7ea4",outBoth:"\u540c\u8f74+\u5149\u7ea4",
+ dsdMode:"DSD \u89e3\u7801",dop:"DoP (DSD over PCM)",native:"\u539f\u751f DSD",d2p:"DSD\u2192PCM (DXD 176.4k)",
+ volMode:"\u97f3\u91cf",bitperfect:"\u6bd4\u7279\u5b8c\u7f8e (0 dBFS)",hardware:"\u786c\u4ef6 DAC \u6df7\u97f3\u5668",software:"\u8f6f\u4ef6 64-bit \u6d6e\u70b9",
+ sleepTimer:"\u5b9a\u65f6\u5173\u673a",setMin:"\u8bbe\u7f6e\u5206\u949f",timerSet:"\u5b9a\u65f6\u5df2\u8bbe\u7f6e",timerCancel:"\u5b9a\u65f6\u5df2\u53d6\u6d88",
+ ej:"\u5b89\u5168\u5f39\u51fa",ejected:"\u8bbe\u5907\u5df2\u5b89\u5168\u5f39\u51fa",rescan:"\u91cd\u65b0\u626b\u63cf\u97f3\u4e50\u5e93",scanning:"\u626b\u63cf\u4e2d\u2026",
+ freq:"\u9891\u7387",governor:"\u8c03\u5ea6\u7b56\u7565",uptime:"\u8fd0\u884c\u65f6\u95f4",storage:"\u5b58\u50a8",connecting:"\u8fde\u63a5\u4e2d\u2026",
+ pureAudio:"Pure Audio Blackout",
+ pureAudioDesc:"\u5173\u95ed\u524d\u7f6eLCD\u4e0eLED\u6307\u793a\u706f\uff0c\u5f7b\u5e95\u6d88\u9664\u9ad8\u9891EMI\u7535\u78c1\u5e72\u6270",
+ pureAudioOn:"\u542f\u7528 Pure Audio Blackout",
+ pureAudioOff:"\u6807\u51c6\u663e\u793a",
+ engineDesc:"ALSA \u5b9e\u65f6\u5185\u6838\u97f3\u9891\u5f15\u64ce (\u541b\u6b63 XBurst \u53cc\u6838)",
+ playing:"\u6b63\u5728\u64ad\u653e",
+ playingAll:"\u64ad\u653e\u5168\u90e8\u66f2\u76ee",
+ clock:"\u65f6\u949f\u9891\u7387",
+ live:"\u5b9e\u65f6",
+ play:"\u64ad\u653e\u4e2d",
+ variousArtists:"\u7fa4\u661f",
+ noDac:"\u672a\u8fde\u63a5 USB DAC",
+ connecting:"\u6b63\u5728\u8fde\u63a5\u2026",
+ rebooting:"FiiO SR11 \u6b63\u5728\u91cd\u542f\u2026",
+ poweringOff:"FiiO SR11 \u6b63\u5728\u5173\u673a\u2026",
+ optSaved:"\u5df2\u4fdd\u5b58\u5e76\u5e94\u7528",
+ optFailed:"\u64cd\u4f5c\u5931\u8d25",
+ netTitle:"\u7f51\u7edc\u8fde\u63a5",
+ netInterface:"\u63a5\u53e3",
+ wired:"\u6709\u7ebf",
+ offline:"\u79bb\u7ebf",
+ th_gold:"\u9ed1\u66dc\u91d1",th_azure:"\u6df1\u6d77\u84dd",th_emerald:"\u689e\u6797\u7eff",th_ruby:"\u7ea2\u5b9d\u77f3",th_copper:"\u590d\u53e4\u94dc",th_cyan:"\u6781\u5149\u9752",th_amber:"\u6696\u7425\u73c0",
+ pair_title:"\u5b89\u5168\u914d\u5bf9",pair_hint:"\u8f93\u5165 SR11 \u524d\u9762\u677f\u5c4f\u5e55\u4e0a\u663e\u793a\u7684 6 \u4f4d PIN \u7801\u3002",pair_ok:"\u914d\u5bf9",pair_cancel:"\u7a0d\u540e",pair_six:"\u8bf7\u8f93\u5165\u5b8c\u6574\u7684 6 \u4f4d\u6570\u5b57\u3002",pair_wrong:"PIN \u7801\u9519\u8bef\u6216\u5df2\u8fc7\u671f \u2014 \u8bf7\u5728\u5c4f\u5e55\u4e0a\u91cd\u65b0\u83b7\u53d6\u3002",pair_bad:"\u914d\u5bf9\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5\u3002",pair_done:"\u914d\u5bf9\u6210\u529f\uff01\u6b63\u5728\u5237\u65b0\u2026", netMoved:"\u8bbe\u5907\u5df2\u5207\u6362\u5230\u65b0 IP \u2014 \u6b63\u5728\u6253\u5f00\u2026", saved:"\u5df2\u4fdd\u5b58",
+},
+ru:{
+ library:"\u041c\u0435\u0434\u0438\u0430\u0442\u0435\u043a\u0430",radio:"\u0420\u0430\u0434\u0438\u043e",sources:"\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438",system:"\u0421\u0438\u0441\u0442\u0435\u043c\u0430",albums:"\u0410\u043b\u044c\u0431\u043e\u043c\u044b",artists:"\u0418\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u0438",songs:"\u0422\u0440\u0435\u043a\u0438",
+ hisres:"DSD & Hi-Res",usb:"USB-\u043f\u0430\u043f\u043a\u0430",listen:"\u0421\u043b\u0443\u0448\u0430\u0442\u044c",output:"\u0412\u044b\u0445\u043e\u0434",network:"\u0421\u0435\u0442\u044c & Wi-Fi",advanced:"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438",
+ reboot:"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430",shutdown:"\u0412\u044b\u043a\u043b\u044e\u0447\u0438\u0442\u044c",search:"\u041f\u043e\u0438\u0441\u043a\u2026",playAll:"\u0418\u0433\u0440\u0430\u0442\u044c \u0432\u0441\u0435",noUsb:"USB-\u043d\u0430\u043a\u043e\u043f\u0438\u0442\u0435\u043b\u044c \u043d\u0435 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0451\u043d",
+ noUsbSub:"\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 USB-\u043d\u0430\u043a\u043e\u043f\u0438\u0442\u0435\u043b\u044c \u043a \u0437\u0430\u0434\u043d\u0435\u043c\u0443 \u043f\u043e\u0440\u0442\u0443 \u0434\u043b\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u043c\u0443\u0437\u044b\u043a\u0430\u043b\u044c\u043d\u043e\u0439 \u0431\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0438.",noResults:"\u041d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u043e",
+ nowPlaying:"\u0421\u0435\u0439\u0447\u0430\u0441 \u0438\u0433\u0440\u0430\u0435\u0442",idle:"\u041e\u0436\u0438\u0434\u0430\u043d\u0438\u0435",bitPerfect:"BIT-PERFECT",mode:"\u0420\u0435\u0436\u0438\u043c",active:"\u0410\u041a\u0422\u0418\u0412\u0415\u041d",
+ naa:"HQPlayer NAA",naaD:"Signalyst Network Audio Adapter · \u0412\u044b\u0441\u043e\u043a\u043e\u0441\u043a\u043e\u0440\u043e\u0441\u0442\u043d\u043e\u0439 bit-perfect \u044d\u043d\u0434\u043f\u043e\u0438\u043d\u0442 \u0434\u043b\u044f HQPlayer 5",
+ roon:"Roon Ready",roonD:"\u041f\u0440\u043e\u0442\u043e\u043a\u043e\u043b RAAT, \u043f\u0440\u044f\u043c\u043e\u0435 \u0434\u0435\u043a\u043e\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0438\u0437 Roon Core",
+ airplay:"AirPlay",airplayD:"\u0411\u0435\u0441\u043f\u0440\u043e\u0432\u043e\u0434\u043d\u0430\u044f \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0430 bit-exact \u0447\u0435\u0440\u0435\u0437 Shairport Sync",
+ dlna:"DLNA / UPnP",dlnaD:"Bit-perfect UPnP \u0440\u0435\u043d\u0434\u0435\u0440\u0435\u0440 \u0434\u043b\u044f mConnect, BubbleUPnP, Audirvana",
+ lms:"Squeezelite / LMS",lmsD:"\u041a\u043b\u0438\u0435\u043d\u0442 LMS / Lyrion \u0441 \u043d\u0430\u0442\u0438\u0432\u043d\u043e\u0439 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u043e\u0439 DSD \u0438 PCM",
+ bt:"Bluetooth HD",btD:"A2DP Sink \u0441 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u043a\u043e\u0439 aptX HD \u0438 LDAC",
+ local:"USB \u041f\u043b\u0435\u0435\u0440",localD:"\u041f\u0440\u044f\u043c\u043e\u0435 \u0430\u043f\u043f\u0430\u0440\u0430\u0442\u043d\u043e\u0435 \u0434\u0435\u043a\u043e\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0441 USB (DSD256, 384kHz PCM)",
+ switching:"\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\u2026",switched:"\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u043e \u043d\u0430",cpu:"CPU",ram:"RAM",temp:"\u0422\u0435\u043c\u043f.",
+ device:"\u0423\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u043e",signalPath:"\u041f\u0443\u0442\u044c \u0441\u0438\u0433\u043d\u0430\u043b\u0430",status:"\u0421\u0442\u0430\u0442\u0443\u0441",scan:"\u0421\u043a\u0430\u043d Wi-Fi",name:"\u0418\u043c\u044f",format:"\u0424\u043e\u0440\u043c\u0430\u0442",standby:"\u041e\u0436\u0438\u0434\u0430\u043d\u0438\u0435",mode_key:"\u0420\u0435\u0436\u0438\u043c",freq2:"\u0427\u0430\u0441\u0442.",dac:"\u0426\u0410\u041f",temp2:"\u0422\u0435\u043c\u043f.",uptime2:"\u0412\u0440\u0435\u043c\u044f",output2:"\u0412\u044b\u0445\u043e\u0434",
+ connected:"\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u043e",ip:"IP",signal:"\u0421\u0438\u0433\u043d\u0430\u043b",wifiPass:"\u041f\u0430\u0440\u043e\u043b\u044c Wi-Fi",connect:"\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c",cancel:"\u041e\u0442\u043c\u0435\u043d\u0430",
+ confirmReboot:"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c FiiO SR11?",confirmOff:"\u0412\u044b\u043a\u043b\u044e\u0447\u0438\u0442\u044c FiiO SR11?",
+ saveApply:"\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c",saved:"\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e!",outUsb:"USB DAC",outCoax:"\u041a\u043e\u0430\u043a\u0441.",outOpt:"\u041e\u043f\u0442\u0438\u043a\u0430",outBoth:"\u041a\u043e\u0430\u043a\u0441+\u041e\u043f\u0442",
+ dsdMode:"\u0414\u0435\u043a\u043e\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 DSD",dop:"DoP (DSD \u0447\u0435\u0440\u0435\u0437 PCM)",native:"\u041d\u0430\u0442\u0438\u0432\u043d\u044b\u0439 DSD",d2p:"DSD\u2192PCM (DXD 176.4k)",
+ volMode:"\u0413\u0440\u043e\u043c\u043a\u043e\u0441\u0442\u044c",bitperfect:"Bit-Perfect (0 dBFS)",hardware:"\u0410\u043f\u043f\u0430\u0440\u0430\u0442\u043d\u044b\u0439 \u043c\u0438\u043a\u0448\u0435\u0440",software:"\u041f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u043d\u044b\u0439 64-bit",
+ sleepTimer:"\u0422\u0430\u0439\u043c\u0435\u0440 \u0441\u043d\u0430",setMin:"\u041c\u0438\u043d\u0443\u0442\u044b",timerSet:"\u0422\u0430\u0439\u043c\u0435\u0440 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d",timerCancel:"\u0422\u0430\u0439\u043c\u0435\u0440 \u043e\u0442\u043c\u0435\u043d\u0451\u043d",
+ ej:"\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0435 \u0438\u0437\u0432\u043b\u0435\u0447\u0435\u043d\u0438\u0435",ejected:"\u041d\u0430\u043a\u043e\u043f\u0438\u0442\u0435\u043b\u044c \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e \u0438\u0437\u0432\u043b\u0435\u0447\u0435\u043d",rescan:"\u041f\u0435\u0440\u0435\u0441\u043a\u0430\u043d\u0438\u0440\u043e\u0432\u0430\u0442\u044c",scanning:"\u0421\u043a\u0430\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435\u2026",
+ freq:"\u0427\u0430\u0441\u0442\u043e\u0442\u0430",governor:"\u0413\u0443\u0432\u0435\u0440\u043d\u0435\u0440",uptime:"\u0412\u0440\u0435\u043c\u044f \u0440\u0430\u0431\u043e\u0442\u044b",storage:"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435",connecting:"\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\u2026",
+ pureAudio:"Pure Audio Blackout",
+ pureAudioDesc:"\u041e\u0442\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0434\u0438\u0441\u043f\u043b\u0435\u044f \u0438 LED \u0434\u043b\u044f \u043f\u043e\u043b\u043d\u043e\u0433\u043e \u0443\u0441\u0442\u0440\u0430\u043d\u0435\u043d\u0438\u044f \u0432\u044b\u0441\u043e\u043a\u043e\u0447\u0430\u0441\u0442\u043e\u0442\u043d\u044b\u0445 EMI \u043f\u043e\u043c\u0435\u0445",
+ pureAudioOn:"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u044c Pure Audio Blackout",
+ pureAudioOff:"\u0421\u0442\u0430\u043d\u0434\u0430\u0440\u0442\u043d\u044b\u0439 \u0434\u0438\u0441\u043f\u043b\u0435\u0439",
+ engineDesc:"ALSA Real-Time \u044f\u0434\u0440\u043e (Ingenic XBurst Dual-Core)",
+ playing:"\u0412\u043e\u0441\u043f\u0440\u043e\u0438\u0437\u0432\u0435\u0434\u0435\u043d\u0438\u0435",
+ playingAll:"\u0412\u043e\u0441\u043f\u0440\u043e\u0438\u0437\u0432\u0435\u0441\u0442\u0438 \u0432\u0441\u0435",
+ clock:"\u0427\u0430\u0441\u0442\u043e\u0442\u0430",
+ live:"\u041f\u0420\u042f\u041c\u041e\u0419 \u042d\u0424\u0418\u0420",
+ play:"\u0412\u043e\u0441\u043f\u0440.",
+ variousArtists:"\u0420\u0430\u0437\u043d\u044b\u0435 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u0438",
+ noDac:"USB \u0426\u0410\u041f \u043d\u0435 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0451\u043d",
+ connecting:"\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\u2026",
+ rebooting:"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430 FiiO SR11\u2026",
+ poweringOff:"\u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 FiiO SR11\u2026",
+ optSaved:"\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e",
+ optFailed:"\u041e\u0448\u0438\u0431\u043a\u0430 \u043e\u043f\u0435\u0440\u0430\u0446\u0438\u0438",
+ netTitle:"\u0421\u0435\u0442\u044c",
+ netInterface:"\u0418\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441",
+ wired:"\u041f\u0440\u043e\u0432\u043e\u0434\u043d\u0430\u044f",
+ offline:"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438",
+ th_gold:"\u0427\u0435\u0440\u043d\u043e\u0435 \u0417\u043e\u043b\u043e\u0442\u043e",th_azure:"\u0413\u043b\u0443\u0431\u043e\u043a\u0438\u0439 \u041e\u043a\u0435\u0430\u043d",th_emerald:"\u0418\u0437\u0443\u043c\u0440\u0443\u0434",th_ruby:"\u0420\u0443\u0431\u0438\u043d",th_copper:"\u0412\u0438\u043d\u0442\u0430\u0436\u043d\u0430\u044f \u041c\u0435\u0434\u044c",th_cyan:"\u041f\u043e\u043b\u044f\u0440\u043d\u044b\u0439 \u0426\u0438\u0430\u043d",th_amber:"\u0422\u0435\u043f\u043b\u044b\u0439 \u042f\u043d\u0442\u0430\u0440\u044c",
+ pair_title:"\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0435 \u0441\u043e\u043f\u0440\u044f\u0436\u0435\u043d\u0438\u0435",pair_hint:"\u0412\u0432\u0435\u0434\u0438\u0442\u0435 6-\u0437\u043d\u0430\u0447\u043d\u044b\u0439 PIN-\u043a\u043e\u0434, \u043e\u0442\u043e\u0431\u0440\u0430\u0436\u0430\u0435\u043c\u044b\u0439 \u043d\u0430 \u0434\u0438\u0441\u043f\u043b\u0435\u0435 SR11.",pair_ok:"\u0421\u043e\u043f\u0440\u044f\u0447\u044c",pair_cancel:"\u041f\u043e\u0437\u0436\u0435",pair_six:"\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0440\u043e\u0432\u043d\u043e 6 \u0446\u0438\u0444\u0440.",pair_wrong:"\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u0438\u043b\u0438 \u0438\u0441\u0442\u0440\u0435\u0431\u043b\u0451\u043d\u043d\u044b\u0439 PIN \u2014 \u0437\u0430\u043f\u0440\u043e\u0441\u0438\u0442\u0435 \u043d\u043e\u0432\u044b\u0439 \u043d\u0430 \u0434\u0438\u0441\u043f\u043b\u0435\u0435.",pair_bad:"\u0421\u043e\u043f\u0440\u044f\u0436\u0435\u043d\u0438\u0435 \u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c. \u041f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0435.",pair_done:"\u0421\u043e\u043f\u0440\u044f\u0436\u0435\u043d\u043e! \u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435\u2026", netMoved:"\u0423\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u043e \u043f\u0435\u0440\u0435\u0435\u0445\u0430\u043b\u043e \u043d\u0430 \u043d\u043e\u0432\u044b\u0439 IP \u2014 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u044e\u2026", saved:"\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e",
+},
+};
+let lang = localStorage.getItem('zs_lang') || 'en';
+const t = k => (L[lang] && L[lang][k]) || L.en[k] || k;
+const LANGS = ['en','vi','zh','ru'];
+function cycleLang(){
+  const idx = LANGS.indexOf(lang);
+  lang = LANGS[(idx+1)%LANGS.length];
+  localStorage.setItem('zs_lang',lang);
+  document.getElementById('langBtn').textContent = lang.toUpperCase();
+  document.documentElement.setAttribute('lang',lang);
+  renderNav(); render(); renderNP(); renderSide();
+}
+
+/* ================= API helpers ================= */
+const API = '/cgi-bin/api.cgi';
+const apiKey = () => localStorage.getItem('zs_api_key') || '';
+async function api(action, params={}, post=false){
+  const merged = {...params};
+  const qs = new URLSearchParams({action, ...merged}).toString();
+  const headers = {'X-Requested-With':'ZenStream'};
+  if(post){
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+    if(apiKey()) headers['X-Fiio-Key'] = apiKey();
+  }
+  const opt = post ? {
+    method:'POST',
+    credentials:'same-origin',
+    headers,
+    body: qs
+  } : {credentials:'same-origin'};
+  try{
+    const r = await fetch(post ? API : `${API}?${qs}`, opt);
+    const j = await r.json();
+    if(j && j.error === 'auth_required' && action !== 'pair_begin' && action !== 'pair') openPairing();
+    return j;
+  }catch(e){ return {status:'error', message:'API unreachable'}; }
+}
+
+/* ================= C5 pairing (PIN shown on device LCD) ================= */
+let pairingActive = false;
+async function openPairing(){
+  if(pairingActive) return;
+  pairingActive = true;
+  openModal(`<h3 style="color:var(--gold2);margin:0 0 10px">${t('pair_title')}</h3>
+  <p style="margin:0 0 14px;font-size:13px;opacity:.85">${t('pair_hint')}</p>
+  <input id="pinInput" inputmode="numeric" maxlength="6" placeholder="••••••" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(212,175,55,.4);background:rgba(0,0,0,.4);color:var(--tx);font-size:22px;letter-spacing:8px;text-align:center;font-family:var(--font)">
+  <div id="pairMsg" style="min-height:18px;font-size:12px;color:#e08f8f;margin-top:8px"></div>
+  <div style="display:flex;gap:8px;margin-top:6px">
+    <button onclick="doPair()" style="flex:1;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#0a0c10;font-weight:700;cursor:pointer">${t('pair_ok')}</button>
+    <button onclick="closePairing()" style="padding:10px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--tx);cursor:pointer">${t('pair_cancel')}</button>
+  </div>`);
+  const pi = document.getElementById('pinInput');
+  if(pi) pi.focus();
+  await api('pair_begin', {}, true);
+}
+function closePairing(){ pairingActive=false; closeModal(); }
+async function doPair(){
+  const pinEl = document.getElementById('pinInput');
+  const msgEl = document.getElementById('pairMsg');
+  if(!pinEl || !msgEl) return;
+  const pin = pinEl.value.trim();
+  if(!/^\d{6}$/.test(pin)){ msgEl.textContent = t('pair_six'); return; }
+  const r = await fetch(API, {method:'POST', credentials:'same-origin', headers:{'X-Requested-With':'ZenStream','Content-Type':'application/x-www-form-urlencoded'}, body:`action=pair&pin=${encodeURIComponent(pin)}`});
+  let j = {}; try{ j = await r.json(); }catch(e){}
+  if(j.status === 'ok'){
+    localStorage.setItem('zs_api_key', j.api_key);
+    pairingActive = false; closeModal(); toast(t('pair_done'),'ok');
+    setTimeout(()=>location.reload(), 700);
+  } else if(j.error === 'rate_limited'){
+    msgEl.textContent = j.message || t('pair_bad');
+  } else if(j.error === 'bad_pin'){
+    msgEl.textContent = t('pair_wrong');
+  } else {
+    msgEl.textContent = j.message || t('pair_bad');
+  }
+}
+
+/* ================= state ================= */
+let view = 'albums';
+let st = {};         // status cache
+let player = {};     // player status
+let sig = {};        // signal path
+let data = {albums:[], artists:[], songs:[]};
+let wifi = [];
+let savedWifi = null;
+let cfg = {out_dev:'usb', dsd_mode:'dop', vol_mode:'bitperfect', cpu_gov:'performance', ram_cache:'4mb'};
+
+
+const I = {
+  disc:   '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>',
+  mic:    '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
+  note:   '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  star:   '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  radio:  '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>',
+  sliders:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  roon:   '<circle cx="12" cy="12" r="10"/><path d="M8 12a4 4 0 0 1 8 0"/><path d="M12 8v8"/>',
+  apple:  '<path d="M12 20.94c1.5 0 2.75-1.24 3-2.44.25-1.2.5-2.5.5-2.5s1.5-.5 2-2c.5-1.5 0-3.5-1-4.5-.5-.5-1-1-1-1s-.5-2-2-3c-1-.5-2-.5-2-.5s-1 0-2 .5c-1.5 1-2 3-2 3s-.5.5-1 1c-1 1-1.5 3-1 4.5.5 1.5 2 2 2 2s.25 1.3.5 2.5c.25 1.2 1.5 2.44 3 2.44Z"/>',
+  dlna:   '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+  tape:   '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M6 15h12M6 9h12"/>',
+  bt:     '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+  hdd:    '<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/>',
+  plug:   '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/>',
+  wifi:   '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
+  gear:   '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  power:  '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+  off:    '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/><line x1="4" y1="4" x2="20" y2="20"/>',
+  prev:   '<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>',
+  play:   '<polygon points="5 3 19 12 5 21 5 3"/>',
+  pause:  '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+  next:   '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  hp:     '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+  clock:  '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  refresh:'<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+  eject:  '<polygon points="12 4 20 16 4 16 12 4"/><line x1="4" y1="20" x2="20" y2="20"/>',
+  save:   '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+  volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',
+  cpu:    '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>',
+  signal: '<path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 20V4"/>',
+};
+function ic(n, sz=17) { return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n]||I.disc}</svg>`; }
+
+/* ================= NAV ================= */
+const NAV = [
+ {g:'listen', items:[
+   {k:'albums', ic:'disc', a:'albums'},
+   {k:'artists', ic:'mic', a:'artists'},
+   {k:'songs', ic:'note', a:'songs'},
+   {k:'hisres', ic:'star', a:'hires'},
+   {k:'usb', ic:'folder', a:'browse'},
+ ]},
+ {g:'sources', items:[
+   {k:'naa', ic:'sliders', a:'src'},
+   {k:'roon', ic:'roon', a:'src'},
+   {k:'airplay', ic:'apple', a:'src'},
+   {k:'lms', ic:'tape', a:'src'},
+ ]},
+ {g:'system', items:[
+   {k:'output', ic:'plug', a:'sys-out'},
+   {k:'network', ic:'wifi', a:'sys-net'},
+   {k:'advanced', ic:'gear', a:'sys-adv'},
+ ]},
+];
+function renderNav(){
+  const cur = view;
+  let h = `<div class="brand"><h1>ZENSTREAM</h1><small>FiiO SR11</small></div>`;
+  for(const grp of NAV){
+    h += `<div class="ngroup">${t(grp.g)}</div>`;
+    for(const it of grp.items){
+      const on = cur===it.a || (it.a==='src' && cur==='src-'+it.k);
+      h += `<div class="nbtn ${on?'active':''}" onclick="go('${it.a==='src'?'src-'+it.k:it.a}')"><span class="ic">${ic(it.ic)}</span><span>${t(it.k)}</span></div>`;
+    }
+  }
+  h += `<div class="spacer"></div>
+  <div class="pwr"><button onclick="doReboot()">${ic('power',14)} ${t('reboot')}</button><button onclick="doOff()">${ic('off',14)} ${t('shutdown')}</button></div>`;
+  document.getElementById('nav').innerHTML = h;
+}
+function go(v){ view=v; renderNav(); render(); if(v==='browse'&&!browseData) goBrowse(null); document.getElementById('main').scrollTop=0; }
+
+/* ================= MAIN RENDER ================= */
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+
+function fmtArtist(a){
+  if(!a || a==='Various Artists' || a==='Nhiều Nghệ Sĩ' || a==='Unknown Artist') return t('variousArtists');
+  return a;
+}
+function fmtDac(d){
+  const n = d && (typeof d === 'string' ? d : d.name);
+  if(!n || n==='No USB DAC Connected' || n==='Chưa kết nối USB DAC' || (typeof d === 'object' && d.present === false)) return t('noDac');
+  return n;
+}
+
+function render(){
+  const m = document.getElementById('main');
+  if(view==='albums') m.innerHTML = vAlbums();
+  else if(view==='artists') m.innerHTML = vArtists();
+  else if(view==='songs') m.innerHTML = vSongs();
+  else if(view==='browse') m.innerHTML = vBrowse();
+  else if(view==='hires') m.innerHTML = vHires();
+  else if(view.startsWith('src-')) m.innerHTML = vSources(view.slice(4));
+  else if(view==='sys-out') m.innerHTML = vOutput();
+  else if(view==='sys-net'){
+    m.innerHTML = vNetwork();
+    if(!wifi.length && !window._scanning_wifi){
+      window._scanning_wifi = true;
+      scanWifi().finally(()=>{ window._scanning_wifi = false; });
+    }
+  }
+  else if(view==='sys-adv') m.innerHTML = vAdvanced();
+  else m.innerHTML = vAlbums();
+}
+
+function emptyState(icon, title, sub){
+  return `<div class="empty"><div class="ei">${ic(icon,52)}</div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>`;
+}
+
+function coverImg(path){
+  if(!path) return '';
+  return `<img loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" src="${API}?action=cover&file=${encodeURIComponent(path)}&size=thumb" onerror="this.remove()">`;
+}
+async function openAlbum(alb, artist){
+  const d = await api('album_detail',{album:alb, artist:artist||''});
+  const tracks = d && d.songs ? d.songs : [];
+  if(!tracks.length){ toast(t('noResults'),'err'); return; }
+  openModal(`<div style="display:flex;gap:14px;align-items:flex-end;margin-bottom:14px">
+    <div style="width:84px;height:84px;border-radius:12px;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden">${coverImg(tracks[0].path)||ic('disc',36)}</div>
+    <div style="flex:1">
+      <h3 style="margin:0;color:var(--gold2)">${esc(alb)}</h3>
+      <div style="opacity:.7;font-size:12.5px;margin:4px 0 8px">${tracks.length} ${t('songs').toLowerCase()}${d.artist?' · '+esc(fmtArtist(d.artist)):''}</div>
+      <button class="chip gold" data-album="${encodeURIComponent(alb)}" onclick="playAlbum(decodeURIComponent(this.dataset.album));closeModal()">${ic('play',13)} ${t('playAll')}</button>
+    </div></div>
+    <div class="rows" style="max-height:46vh;overflow:auto">${tracks.map((s,i)=>`
+      <div class="row" onclick="playTrack(${Number(s.id)||0},'');closeModal()">
+        <div class="no">${i+1}</div>
+        <div><div class="rt">${esc(s.title)}</div><div class="ra">${esc(fmtArtist(s.artist))}</div></div>
+        <div class="fmt">${fmtBadge(s)}</div>
+      </div>`).join('')}</div>`);
+}
+
+/* Artist → Albums → Songs: server-driven drill-down like the classic UI */
+async function openArtist(name){
+  const d = await api('artist_detail',{artist:name});
+  if(!d || !d.artist){ toast(t('noResults'),'err'); return; }
+  const albums = d.albums||[], songs = d.songs||[];
+  openModal(`<div style="display:flex;gap:14px;align-items:flex-end;margin-bottom:14px">
+    <div style="width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden">${ic('mic',36)}${coverImg(d.sample_path)}</div>
+    <div style="flex:1">
+      <h3 style="margin:0;color:var(--gold2)">${esc(name)}</h3>
+      <div style="opacity:.7;font-size:12.5px;margin:4px 0 8px">${d.total_tracks||songs.length} ${t('songs').toLowerCase()} · ${albums.length} albums</div>
+      <button class="chip gold" data-artist="${encodeURIComponent(name)}" onclick="playArtist(decodeURIComponent(this.dataset.artist));closeModal()">${ic('play',13)} ${t('playAll')}</button>
+    </div></div>
+    ${albums.length?`<div class="grid" style="max-height:38vh;overflow:auto;margin-bottom:12px">`+albums.map(a=>`
+      <div class="card" data-album="${encodeURIComponent(a.album||'')}" data-artist="${encodeURIComponent(name)}" onclick="openAlbum(decodeURIComponent(this.dataset.album),decodeURIComponent(this.dataset.artist))">
+        <div class="cv" style="position:relative;overflow:hidden">${ic('disc',40)}${coverImg(a.path)}${a.count?`<span class="badge" style="z-index:2">${a.count}</span>`:''}</div>
+        <div class="cb"><div class="ct">${esc(a.album)}</div></div>
+      </div>`).join('')+`</div>`:''}
+    <div class="rows" style="max-height:30vh;overflow:auto">${songs.slice(0,300).map((s,i)=>`
+      <div class="row" onclick="playTrack(${Number(s.id)||0},'');closeModal()">
+        <div class="no">${i+1}</div>
+        <div><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.album||'')}</div></div>
+        <div class="fmt">${fmtBadge(s)}</div>
+      </div>`).join('')}</div>`);
+}
+let searchTimer=null;
+function libSearch(kind, q){
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(async()=>{
+    q=(q||'').trim();
+    if(q.length<2){ await refreshLib(); render(); return; }
+    const d=await api(kind,{search:q,limit:300});
+    if(kind==='albums') data.albums=d||[];
+    if(kind==='artists') data.artists=d||[];
+    if(kind==='library') data.songs=d||[];
+    render();
+  },350);
+}
+function gridAlbums(){
+  const list = data.albums||[];
+  return list.map(a=>`
+    <div class="card" data-album="${encodeURIComponent(a.album||'')}" data-artist="${encodeURIComponent(fmtArtist(a.artist))}" onclick="openAlbum(decodeURIComponent(this.dataset.album),decodeURIComponent(this.dataset.artist))">
+      <div class="cv" style="position:relative;overflow:hidden">${ic("disc",44)}${coverImg(a.path)}${a.count?`<span class="badge" style="z-index:2">${a.count}</span>`:''}</div>
+      <div class="cb"><div class="ct">${esc(a.album)}</div><div class="cs">${esc(fmtArtist(a.artist))}</div></div>
+    </div>`).join('');
+}
+function gridArtists(){
+  const list = data.artists||[];
+  return list.map(a=>`
+    <div class="card" data-artist="${encodeURIComponent(a.artist||'')}" onclick="openArtist(decodeURIComponent(this.dataset.artist))">
+      <div class="cv" style="position:relative;overflow:hidden">${ic("mic",44)}${coverImg(a.path)}</div>
+      <div class="cb"><div class="ct">${esc(a.artist)}</div><div class="cs">${a.count}</div></div>
+    </div>`).join('');
+}
+function rowsSongs(){
+  const list = data.songs||[];
+  return list.map((s,i)=>`
+    <div class="row" onclick="playTrack(${Number(s.id)||0},'')">
+      <div class="no">${i+1}</div>
+      <div><div class="rt">${esc(s.title)}</div><div class="ra">${esc(fmtArtist(s.artist))} — ${esc(s.album)}</div></div>
+      <div class="fmt">${fmtBadge(s)}</div>
+      <div class="dur">${s.duration?fmtDur(s.duration):''}</div>
+    </div>`).join('');
+}
+function vAlbums(){
+  const list = data.albums||[];
+  let h = `<div class="ph"><div><h2>${t('albums')}</h2><div class="sub">${list.length}</div></div>
+  <div class="hact"><input class="chip" style="width:200px" placeholder="${t('search')}" oninput="libSearch('albums',this.value)" ></div></div>`;
+  if(!list.length) return h+emptyState('hdd',t('noUsb'),t('noUsbSub'));
+  h += `<div class="grid" id="alb-grid">` + list.map(a=>`
+    <div class="card" data-album="${encodeURIComponent(a.album||'')}" data-artist="${encodeURIComponent(fmtArtist(a.artist))}" onclick="openAlbum(decodeURIComponent(this.dataset.album),decodeURIComponent(this.dataset.artist))">
+      <div class="cv" style="position:relative;overflow:hidden">${ic("disc",44)}${coverImg(a.path)}${a.count?`<span class="badge" style="z-index:2">${a.count}</span>`:''}</div>
+      <div class="cb"><div class="ct">${esc(a.album)}</div><div class="cs">${esc(fmtArtist(a.artist))}</div></div>
+    </div>`).join('') + `</div>`;
+  return h;
+}
+
+let browsePath=null, browseData=null;
+async function goBrowse(path){
+  browsePath=path;
+  browseData=await api('browse', path?{path}:{});
+  render();
+}
+function vBrowse(){
+  const d=browseData;
+  let h=`<div class="ph"><div><h2>${t('usb')}</h2><div class="sub">${esc(browsePath||'/')}</div></div>
+  <div class="hact">${browsePath?`<button class="chip" onclick="goBrowse(null)">↰ ${t('usb')}</button>`:''}</div></div>`;
+  if(!d){ h+=`<div class="rows">${emptyRow('disc','…','')}</div>`; return h; }
+  if(d.status!=='ok'){ h+=`<div style="text-align:center;padding:34px;opacity:.75">${ic('hdd',36)}<div style="margin:10px 0;font-size:13px">${esc(d.message||'API error')}</div><button class="chip" onclick="goBrowse(browsePath)">↻</button></div>`; return h; }
+  const parts=(browsePath||'').split('/').filter(Boolean);
+  let acc='', crumbs=`<button class="chip" onclick="goBrowse(null)">${t('usb')}</button>`;
+  for(const pt of parts){ acc+='/'+pt; const p2=acc; crumbs+=` <span style="opacity:.4">/</span> <button class="chip" data-path="${encodeURIComponent(p2)}" onclick="goBrowse(decodeURIComponent(this.dataset.path))">${esc(pt)}</button>`; }
+  h+=`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${crumbs}</div>`;
+  const folders=d.folders||[], tracks=d.tracks||[];
+  let inner='';
+  if(folders.length) inner+=`<div class="grid" style="margin-bottom:12px">`+folders.map(f=>`
+    <div class="card" data-path="${encodeURIComponent((browsePath||'')+'/'+f.name)}" onclick="goBrowse(decodeURIComponent(this.dataset.path))">
+      <div class="cv">${ic("folder",40)}</div>
+      <div class="cb"><div class="ct">${esc(f.name)}</div></div>
+    </div>`).join('')+`</div>`;
+  if(tracks.length) inner+=`<div class="rows">`+tracks.map((s,i)=>`
+    <div class="row" data-path="${encodeURIComponent(s.path||'')}" onclick="playTrack(0,decodeURIComponent(this.dataset.path))">
+      <div class="no">${i+1}</div>
+      <div><div class="rt">${esc(s.name.replace(/\.[^.]+$/,''))}</div></div>
+    </div>`).join('')+`</div>`;
+  if(!inner) inner=emptyRow('folder',t('noResults'),'');
+  return h+inner;
+}
+function emptyRow(icon,title,sub){ return `<div style="text-align:center;padding:30px;opacity:.6">${ic(icon,40)}<div style="margin-top:8px">${esc(title)}</div></div>`; }
+
+function vArtists(){
+  const list = data.artists||[];
+  let h = `<div class="ph"><div><h2>${t('artists')}</h2><div class="sub">${list.length}</div></div>
+  <div class="hact"><input class="chip" style="width:200px" placeholder="${t('search')}" oninput="libSearch('artists',this.value)"></div></div>`;
+  if(!list.length) return h+emptyState('mic',t('noUsb'),t('noUsbSub'));
+  h += `<div class="grid" id="art-grid">` + list.map(a=>`
+    <div class="card" data-artist="${encodeURIComponent(a.artist||'')}" onclick="openArtist(decodeURIComponent(this.dataset.artist))">
+      <div class="cv" style="position:relative;overflow:hidden">${ic("mic",44)}${coverImg(a.path)}</div>
+      <div class="cb"><div class="ct">${esc(fmtArtist(a.artist))}</div><div class="cs">${a.count}</div></div>
+    </div>`).join('') + `</div>`;
+  return h;
+}
+
+function vSongs(){
+  const list = data.songs||[];
+  let h = `<div class="ph"><div><h2>${t('songs')}</h2><div class="sub">${list.length}</div></div>
+  <div class="hact"><input class="chip" style="width:200px" placeholder="${t('search')}" oninput="libSearch('library',this.value)"></div></div>`;
+  if(!list.length) return h+emptyState('note',t('noUsb'),t('noUsbSub'));
+  h += `<div class="rows" id="sng-rows">` + list.map((s,i)=>`
+    <div class="row" data-path="${encodeURIComponent(s.path||'')}" onclick="playTrack(${Number(s.id)||0},decodeURIComponent(this.dataset.path))">
+      <div class="no">${i+1}</div>
+      <div><div class="rt">${esc(s.title)}</div><div class="ra">${esc(fmtArtist(s.artist))}</div></div>
+      <div class="fmt">${fmtBadge(s)}</div>
+      <div class="dur">${s.duration?fmtDur(s.duration):''}</div>
+    </div>`).join('') + `</div>`;
+  return h;
+}
+
+function vHires(){
+  const list = (data.songs||[]).filter(s=>s.sample_rate>48000 || s.bits>16 || s.is_dsd==1);
+  let h = `<div class="ph"><div><h2>${t('hisres')}</h2><div class="sub">${list.length}</div></div></div>`;
+  if(!list.length) return h+emptyState('star',t('noUsb'),t('noUsbSub'));
+  h += `<div class="rows">` + list.slice(0,300).map((s,i)=>`
+    <div class="row" onclick="playTrack(${Number(s.id)||0},'')">
+      <div class="no">${i+1}</div>
+      <div><div class="rt">${esc(s.title)}</div><div class="ra">${esc(fmtArtist(s.artist))} — ${esc(s.album)}</div></div>
+      <div class="fmt">${fmtBadge(s)}</div>
+      <div class="dur">${s.duration?fmtDur(s.duration):''}</div>
+    </div>`).join('') + `</div>`;
+  return h;
+}
+
+const SRC_DEFS = [
+ {k:'naa', mode:'naa', ic:'sliders'},
+ {k:'roon', mode:'roon', ic:'roon'},
+ {k:'airplay', mode:'airplay', ic:'apple'},
+ {k:'dlna', mode:'dlna', ic:'dlna'},
+ {k:'lms', mode:'squeezelite', ic:'tape'},
+ {k:'bt', mode:'bt', ic:'bt'},
+ {k:'local', mode:'local', ic:'hdd'},
+];
+function vSources(hi){
+  const active = currentMode();
+  let h = `<div class="ph"><div><h2>${t('sources')}</h2><div class="sub">${t('mode')}: <b style="color:var(--gold2)">${esc((t(active)||active).toUpperCase())}</b></div></div></div><div class="src-grid">`;
+  for(const s of SRC_DEFS){
+    const on = s.mode===active;
+    h += `<div class="src ${on?'active':''}" onclick="switchMode('${s.mode}')">
+      ${on?`<span class="live"><i></i>${t('active')}</span>`:''}
+      <div class="si">${ic(s.ic,26)}</div><h3>${t(s.k)}</h3><p>${t(s.k+'D')}</p></div>`;
+  }
+  return h+`</div>`;
+}
+
+function vOutput(){
+  const cur = fmtDac(st.dac);
+  return `<div class="ph"><div><h2>${t('output')}</h2><div class="sub">${esc(cur)}</div></div></div>
+  <div class="sect"><h3>${ic('plug',15)} ${t('output')}</h3><div class="desc">${esc(st.dac?.alsa_device||'')}</div>
+    <div class="pills">
+      <span class="pill ${outIs('usb')?'on':''}" onclick="setOut('usb')">${t('outUsb')}</span>
+      <span class="pill ${outIs('coax')?'on':''}" onclick="setOut('coax')">${t('outCoax')}</span>
+      <span class="pill ${outIs('opt')?'on':''}" onclick="setOut('opt')">${t('outOpt')}</span>
+      <span class="pill ${outIs('both')?'on':''}" onclick="setOut('both')">${t('outBoth')}</span>
+    </div></div>
+  <div class="sect"><h3>${ic('volume',15)} ${t('volMode')}</h3>
+    <div class="pills">
+      <span class="pill on" onclick="toast('${t('bitperfect')} ✓')">${t('bitperfect')}</span>
+    </div></div>
+  <div class="sect"><h3>${ic('clock',15)} ${t('sleepTimer')}</h3><div class="pills">
+    ${[15,30,45,60,90,120].map(m=>`<span class="pill" onclick="sleepSet(${m})">${m}m</span>`).join('')}
+    <span class="pill" onclick="sleepCancel()">✕</span></div></div>
+  <div class="sect"><h3>${ic('power',15)} Pure Audio Blackout</h3>
+    <div class="desc">${t('pureAudioDesc')}</div>
+    <div class="pills">
+      <span class="pill ${st.pure_audio?'on':''}" onclick="togglePureAudio(true)">${t('pureAudioOn')}</span>
+      <span class="pill ${!st.pure_audio?'on':''}" onclick="togglePureAudio(false)">${t('pureAudioOff')}</span>
+    </div></div>
+  <div class="sect" data-group="fiio-hdmi" style="display:none"><h3>HDMI Audio</h3></div>
+  <div class="sect"><h3>${ic('eject',15)} ${t('ej')}</h3>
+    <div class="pills"><span class="pill" onclick="eject()">${t('ej')}</span>
+    <span class="pill" onclick="rescan()">${t('rescan')}</span></div></div>`;
+}
+
+function vNetwork(){
+  let h = `<div class="ph"><div><h2>${t('network')}</h2><div class="sub">${esc(st.network?.name||'')} · ${esc(st.network?.ip||'')}</div></div>
+  <div class="hact"><button class="chip gold" onclick="scanWifi()">${ic('refresh',14)} ${t('scan')}</button></div></div>`;
+  if(wifi.length){
+    h += `<div style="margin-bottom:16px">` + wifi.map(w=>{
+      const cur = st.network?.type==='wifi' && st.network?.name===w.ssid;
+      const sv = savedWifi && savedWifi.ssid===w.ssid;
+      return `
+      <div class="wifi" data-ssid="${encodeURIComponent(w.ssid||'')}" onclick="${sv?'wifiReconnect()':'wifiConnect(decodeURIComponent(this.dataset.ssid))'}">
+        <span class="sig">${w.signal||0}%</span><span class="ssid">${esc(w.ssid)}</span>
+        ${cur?`<span class="tag gold">✓ ${t('connected')}</span>`:(sv?`<span class="tag">${t('saved')}</span>`:'')}
+        <span class="sec">${esc(w.security||'')}</span>
+      </div>`;}).join('') + `</div>`;
+  } else {
+    h += `<div class="sect"><div class="desc" style="margin:0">${t('connected')}: ${esc(st.network?.name||'')} (${esc(st.network?.ip||'')})</div></div>`;
+  }
+  return h;
+}
+
+function setCfg(k,v){ cfg[k]=v; render(); }
+function vAdvanced(){
+  const dsd = cfg.dsd_mode||'dop', gov = cfg.cpu_gov||'performance', ram = cfg.ram_cache||'4mb', vol = cfg.vol_mode||'bitperfect';
+  return `<div class="ph"><div><h2>${t('advanced')}</h2><div class="sub">${t('engineDesc')}</div></div>
+  <div class="hact"><button class="chip gold" onclick="saveCfg()">${ic('save',14)} ${t('saveApply')}</button></div></div>
+  <div class="sect"><h3>${ic('sliders',15)} ${t('dsdMode')}</h3><div class="pills">
+    <span class="pill ${dsd==='dop'?'on':''}" onclick="setCfg('dsd_mode','dop')">${t('dop')}</span>
+    <span class="pill ${dsd==='native'?'on':''}" onclick="setCfg('dsd_mode','native')">${t('native')}</span>
+    <span class="pill ${dsd==='d2p'?'on':''}" onclick="setCfg('dsd_mode','d2p')">${t('d2p')}</span></div></div>
+  <div class="sect"><h3>${ic('volume',15)} ${t('volMode')}</h3><div class="pills">
+    <span class="pill ${vol==='bitperfect'?'on':''}" onclick="setCfg('vol_mode','bitperfect')">${t('bitperfect')}</span>
+    <span class="pill ${vol==='hardware'?'on':''}" onclick="setCfg('vol_mode','hardware')">${t('hardware')}</span>
+    <span class="pill ${vol==='software'?'on':''}" onclick="setCfg('vol_mode','software')">${t('software')}</span></div></div>
+  <div class="sect"><h3>${ic('cpu',15)} CPU ${t('governor')}</h3><div class="pills">
+    <span class="pill ${gov==='performance'?'on':''}" onclick="setCfg('cpu_gov','performance')">performance</span>
+    <span class="pill ${gov==='schedutil'?'on':''}" onclick="setCfg('cpu_gov','schedutil')">schedutil</span>
+    <span class="pill ${gov==='ondemand'?'on':''}" onclick="setCfg('cpu_gov','ondemand')">ondemand</span></div></div>
+  <div class="sect"><h3>${ic('hdd',15)} ${t('ram')} Ring Buffer</h3><div class="desc">Kernel Real-Time Paging &amp; Memory Allocation</div><div class="pills">
+    <span class="pill ${ram==='4mb'?'on':''}" onclick="setCfg('ram_cache','4mb')">ALSA FIFO 4 MB</span>
+    <span class="pill ${ram==='8mb'?'on':''}" onclick="setCfg('ram_cache','8mb')">STABILITY 8 MB</span></div></div>`;
+}
+
+/* ================= SIDE (telemetry) ================= */
+function renderSide(){
+  const el = document.getElementById('side');
+  const mem = st.memory||{}, dac = st.dac||{}, net = st.network||{};
+  const isConn = Boolean(net.ip && net.type !== 'none');
+  const isEth = net.type === 'eth';
+  const netName = isConn ? (net.name || (isEth ? 'LAN Ethernet' : 'Wi-Fi')) : t('offline');
+  const netSig = isConn ? (isEth ? (net.speed ? net.speed + ' · ' + t('wired') : t('wired')) : (net.signal ? net.signal + '%' : '—')) : '—';
+  const netIf = isConn ? (net.interface || (isEth ? 'eth1' : 'wlan0')) : '—';
+  const cpuFreq = (st.cpu_freq && st.cpu_freq!=='unknown') ? st.cpu_freq : (cfg.telemetry?.cpu_freq && cfg.telemetry.cpu_freq!=='unknown' ? cfg.telemetry.cpu_freq : '—');
+  const cpuGov = (st.cpu_gov && st.cpu_gov!=='unknown') ? st.cpu_gov : (cfg.telemetry?.cpu_gov && cfg.telemetry.cpu_gov!=='unknown' ? cfg.telemetry.cpu_gov : '—');
+
+  el.innerHTML = `
+   <div class="tcard"><div class="tl">${t('device')}</div>
+     <div class="trow"><span>${t('ip')}</span><b>${esc(st.ip||'—')}</b></div>
+     <div class="trow"><span>${t('status')}</span><b style="color:${player.is_playing?'var(--emerald)':'var(--txt3)'}">${player.is_playing?t('play'):t('idle')}</b></div>
+     <div class="trow"><span>${t('mode')}</span><b>${esc((t(currentMode())||currentMode()).toUpperCase())}</b></div></div>
+   <div class="tcard"><div class="tl">${t('netTitle')}</div>
+     <div class="trow"><span>${t('status')}</span><b style="color:${isConn?'var(--emerald)':'var(--ruby)'}">${isConn?t('connected'):t('offline')}</b></div>
+     <div class="trow"><span>${t('name')}</span><b style="font-size:11px">${esc(netName)}</b></div>
+     <div class="trow"><span>${t('ip')}</span><b>${esc(isConn ? (net.ip || st.ip) : '—')}</b></div>
+     <div class="trow"><span>${t('netInterface')}</span><b>${esc(netIf)}</b></div>
+     <div class="trow"><span>${t('signal')}</span><b>${esc(netSig)}</b></div></div>
+   <div class="tcard"><div class="tl">DAC</div>
+     <div class="trow"><span>${t("name")}</span><b style="font-size:11px">${esc(fmtDac(dac))}</b></div>
+     <div class="trow"><span>${t('freq')}</span><b>${esc(sig.alsa_rate||dac.rate||'—')}</b></div>
+     <div class="trow"><span>${t("format")}</span><b>${esc(sig.alsa_format||'—')}</b></div></div>
+   <div class="tcard"><div class="tl">${t('signalPath')}</div><div class="sigpath">
+     ${spLine()}</div></div>
+   <div class="tcard"><div class="tl">${t('cpu')}</div>
+     <div class="trow"><span>${t('clock')}</span><b>${esc(cpuFreq)}</b></div>
+     <div class="trow"><span>${t('governor')}</span><b style="color:var(--emerald)">${esc(cpuGov)}</b></div>
+     <div class="trow"><span>${t('ram')}</span><b>${mem.available_kb?Math.round(mem.available_kb/1024)+' MB':'—'}</b></div>
+     <div class="trow"><span>${t('uptime')}</span><b>${esc(String(st.uptime||'—').split(',')[0])}</b></div></div>`;
+}
+function spLine(){
+  if(sig.quality==='bitperfect') return `<span class="star">BIT-PERFECT</span><br>SRC → <span class="ok">DIRECT ALSA</span><br>→ ${esc(fmtDac(sig.dac_name||'DAC'))}<br><span class="ok">0.0 dBFS · no DSP</span>`;
+  if(sig.quality==='standby') return `${t("standby")}<br>${esc(fmtDac(sig.dac_name||''))} — ${t('idle').toLowerCase()}`;
+  return `SRC → ALSA → ${esc(fmtDac(sig.dac_name||'DAC'))}`;
+}
+function cpuTemp(){ return st.cpu_temp || st.telemetry?.cpu_temp || '—'; }
+function currentMode(){
+  const m = st.work_mode || player.work_mode || st.mode_key;
+  return m || 'local';
+}
+function outIs(x){ return (st.output_mode||cfg.out_dev||'usb')===x; }
+
+/* ================= NOW PLAYING ================= */
+function renderNP(){
+  const trk = player.track||{};
+  const title = player.external_stream?.active ? (player.external_stream.display_name||t('nowPlaying')) : (trk.title||t('idle'));
+  const artist = player.external_stream?.active ? (player.external_stream.source||'') : fmtArtist(trk.artist||'');
+  const fmt = [];
+  if(trk.sample_rate>1000) fmt.push(Math.round(trk.sample_rate/1000)+'k');
+  else if(trk.sample_rate) fmt.push((trk.sample_rate/1000).toFixed(1)+'k');
+  if(trk.bit_depth) fmt.push(trk.bit_depth+'b');
+  if(trk.is_dsd) fmt.push('DSD');
+  const bp = sig.quality==='bitperfect';
+  document.getElementById('np').innerHTML = `
+   <div class="npc" id="npc">${ic("hp",24)}</div>
+   <div class="npi">
+     <div class="npt">${esc(title)}</div>
+     <div class="npa">${esc(artist)}</div>
+     <div class="npf">
+       ${fmt.length?`<span class="tag gold">${fmt.join(' · ')}</span>`:''}
+       ${bp?`<span class="tag em">${t('bitPerfect')}</span>`:''}
+       ${player.external_stream?.active?`<span class="tag">${t('live')}</span>`:''}
+     </div>
+   </div>
+   <div class="ctrl">
+     <button class="cbtn" onclick="ctrl('prev')">${ic("prev",18)}</button>
+     <button class="cbtn main" onclick="ctrl('toggle')">${player.is_playing?ic("pause",20):ic("play",20)}</button>
+     <button class="cbtn" onclick="ctrl('next')">${ic("next",18)}</button>
+   </div>
+   <div class="outsel"><div class="ol">${t("output").toUpperCase()}</div>
+     <div class="ov" onclick="go('sys-out')">${outIs('usb')?t('outUsb'):outIs('coax')?t('outCoax'):outIs('opt')?t('outOpt'):t('outBoth')}</div></div>`;
+  loadCover();
+}
+
+/* ================= actions ================= */
+async function ctrl(c){ await api('play_control',{cmd:c},true); setTimeout(refreshPlayer,400); }
+async function playTrack(id,path){ await api('play_track',{id},true); setTimeout(refreshPlayer,500); toast(t('playing')+'…'); }
+async function playAlbum(a){ await api('play_album',{album:a},true); toast(t('playingAll')); }
+async function playArtist(a){ await api('play_artist',{artist:a},true); toast(t('playingAll')); }
+async function switchMode(m){
+  toast(t('switching'));
+  const r = await api('set_work_mode',{mode:m},true);
+  if(r.status==='ok'){
+    st.work_mode = m; player.work_mode = m;
+    render(); renderNP();
+    confirmEngineMode(m);
+  }
+  else toast(r.message||t('optFailed'),'err');
+}
+/* Z9 (MUSE audit 21/11, option B): set_work_mode is async — the CGI "ok"
+   only means the request was ACCEPTED; the engine can still fail to start
+   (api.cgi only logged /dev/kmsg before). Poll the pidof-verified engine
+   truth (get_work_mode) for up to 8s and surface a clear error instead of
+   stopping at the optimistic success. */
+async function confirmEngineMode(m, tries=8){
+  for(let i=0;i<tries;i++){
+    await new Promise(res=>setTimeout(res,1000));
+    try{
+      const s = await api('get_work_mode');
+      if(s && s.work_mode===m){
+        toast('✓ '+(t('switched')||'switched')+' '+m.toUpperCase());
+        refreshStatus(); refreshPlayer(); return;
+      }
+    }catch(e){}
+  }
+  toast('✕ '+m.toUpperCase()+': engine không lên — xem naa.log','err');
+  refreshStatus(); refreshPlayer();
+}
+
+async function togglePureAudio(enable){
+  /* N85: the old 'pure_audio' + '&enabled=…' string glued the flag INTO the
+   * action value (URLSearchParams encodes it there) so the CGI saw ACTION
+   * "pure_audio&enabled=true" — Invalid action — yet the UI toasted success.
+   * Pass enabled as a real param. */
+  const params = enable !== undefined ? {enabled: enable} : {};
+  const r = await api('pure_audio', params, true);
+  if(r.status==='ok'){
+    st.pure_audio = enable;
+    toast(enable ? t('pureAudioOn') : t('pureAudioOff'));
+    render();
+  } else {
+    toast(r.message || (enable ? t('pureAudioOn') : t('pureAudioOff')));
+  }
+}
+async function setOut(o){ const r = await api('set_output',{dev:o},true); toast(r.status==='ok'?'✓ '+t('optSaved'):'✕ '+(r.message||t('optFailed'))); refreshStatus(); }
+async function doReboot(){ if(confirm(t('confirmReboot'))){ await api('reboot',{},true); toast(t('rebooting')); } }
+async function doOff(){ if(confirm(t('confirmOff'))){ await api('poweroff',{},true); toast(t('poweringOff')); } }
+async function sleepSet(m){ const r=await api('sleep_timer',{cmd:'set',min:m},true); toast(t('timerSet')+`: ${m}m`); }
+async function sleepCancel(){ await api('sleep_timer',{cmd:'cancel'},true); toast(t('timerCancel')); }
+async function eject(){ const r=await api('eject_usb',{},true); toast(r.status==='ok'?t('ejected'):r.status); }
+async function rescan(){
+  const r = await api('rescan_library',{},true);
+  if(r.status!=='ok'){ toast(r.message||'✕ '+t('optFailed'),'err'); return; }
+  toast(t('scanning'));
+  let tries=0;
+  const iv=setInterval(async()=>{
+    tries++;
+    const s=await api('scan_status');
+    const busy = s && (s.indexing===true || s.indexing==='true');
+    if(!busy || tries>=120){
+      clearInterval(iv);
+      await refreshLib(); render();
+      toast('✓ '+t('rescan'));
+    }
+  },2000);
+}
+async function saveCfg(){
+  const payload = {};
+  const keys = ['out_dev','usb_tweak','usb_latency','dac_power_lock','usb_irq_pin','dsd_mode','d2p_filter','dsd_gain','vol_mode','vol_lock','resample_mode','sox_quality','sox_phase','sox_dither','ram_cache','gapless','buffer_fill','hdmi_mode','cpu_gov','rt_priority','core_affinity','wifi_power_save','wifi_radio_policy','hotspot_auto','ram_playback'];
+  for(const k of keys) if(cfg[k]!==undefined) payload[k] = cfg[k];
+  const r = await api('save_settings', payload, true);
+  if(r.status==='ok'){ toast('✓ '+t('saved')); refreshCfg(); refreshStatus(); }
+  else { toast('✕ '+(r.message||t('optFailed')),'err'); }
+}
+async function refreshCfg(){
+  const d = await api('get_settings');
+  if(d && d.status==='ok'){ cfg = d; }
+}
+async function refreshSavedWifi(){ try{ savedWifi = await api('wifi_saved'); }catch(e){ savedWifi=null; } }
+async function wifiReconnect(){
+  toast(t('connecting'));
+  const r = await api('wifi_reconnect',{},true);
+  if(r.status==='ok' && r.connecting){
+    let tries=0;
+    const iv=setInterval(async()=>{
+      tries++;
+      const s=await api('wifi_status');
+      if(s.state==='connected'){ clearInterval(iv); toast(`✓ ${t('connected')} ${s.ip||''}`); poll(); render(); }
+      else if(tries>=15){ clearInterval(iv); toast('✕ '+t('optFailed'),'err'); }
+    },2000);
+  } else { toast(r.message||'✕ '+t('optFailed'),'err'); }
+}
+async function scanWifi(){
+  refreshSavedWifi();
+  toast(t('scanning'));
+  const r = await api('wifi_scan');
+  wifi = (r||[]).filter(w=>w.ssid); render();
+}
+function wifiConnect(ssid){
+  openModal(`<h3>${esc(ssid)}</h3><input type="password" id="wfPass" placeholder="${t('wifiPass')}">
+   <div style="display:flex;gap:8px"><button class="chip gold" data-ssid="${encodeURIComponent(ssid)}" onclick="doWifiConnect(decodeURIComponent(this.dataset.ssid))">${t('connect')}</button>
+   <button class="chip" onclick="closeModal()">${t('cancel')}</button></div>`);
+}
+async function doWifiConnect(ssid){
+  const pass = document.getElementById('wfPass').value;
+  closeModal(); toast(t('connecting'));
+  const r = await api('wifi_connect',{ssid,password:pass},true);
+  if(r.status!=='ok'){ toast(r.message||'✕ '+t('optFailed'),'err'); return; }
+  if(r.connecting){
+    // Background association: poll until the link settles, then follow the IP
+    let tries=0, done=false;
+    const iv=setInterval(async()=>{
+      tries++;
+      const s=await api('wifi_status');
+      if(s.state==='connected' && s.ssid===ssid){
+        done=true; clearInterval(iv);
+        const ip=(s.ip||'').trim();
+        if(ip && ip!==location.hostname && !ip.startsWith('192.168.237')){
+          toast(`✓ ${t('connected')} — ${t('netMoved')} http://${ip}/`);
+          setTimeout(()=>{ location.href=`http://${ip}/`; },1800);
+        }else{ toast(`✓ ${t('connected')} ${ip||''}`); poll(); }
+      } else if(tries>=15){
+        clearInterval(iv);
+        if(!done) toast('✕ '+t('optFailed'),'err');
+      }
+    },2000);
+    return;
+  }
+  const ip=(r.ip||'').trim();
+  if(ip && ip!==location.hostname && !ip.startsWith('192.168.237')){
+    toast(`✓ ${t('connected')} — ${t('netMoved')} http://${ip}/`);
+    setTimeout(()=>{ location.href=`http://${ip}/`; },1800);
+  }else{
+    toast(`✓ ${t('connected')} ${ip||''}`);
+    setTimeout(()=>{ poll(); }, 2000);
+  }
+}
+
+/* ================= data refresh ================= */
+async function refreshStatus(){
+  st = await api('status');
+  const data = st;
+  if(data && data.has_hdmi_audio === false){
+    document.querySelectorAll('[data-group="fiio-hdmi"]').forEach(el => { el.style.display = 'none'; });
+  }
+}
+async function refreshPlayer(){ player = await api('player_status'); renderNP(); renderSide(); if(view==='src-naa'||view.startsWith('src'))render(); }
+async function refreshSig(){ sig = await api('signal_path'); renderSide(); }
+async function refreshLib(){
+  const [alb, art, sng] = await Promise.all([api('albums',{limit:1000}),api('artists',{limit:1000}),api('library',{limit:3000})]);
+  data.albums = alb||[]; data.artists = art||[]; data.songs = sng||[];
+}
+async function loadCover(){
+  const p = player.track?.path;
+  const npc = document.getElementById('npc');
+  if(npc && p){
+    const img = new Image();
+    img.onload = ()=>{ npc.innerHTML=''; npc.appendChild(img); };
+    img.src = `${API}?action=cover&file=${encodeURIComponent(p)}&size=thumb`;
+  }
+}
+async function poll(){
+  await Promise.all([refreshPlayer(), refreshStatus(), refreshSig()]);
+}
+
+/* ================= utils ================= */
+function fmtDur(s){ s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function fmtBadge(s){
+  if(s.is_dsd==1) return 'DSD';
+  const r = s.sample_rate>=1000? Math.round(s.sample_rate/1000)+'k' : s.sample_rate;
+  return `${r}/${s.bits||16}b`;
+}
+function filterList(q,id){
+  q=q.toLowerCase();
+  const el=document.getElementById(id); if(!el)return;
+  for(const c of el.children){ c.style.display = c.textContent.toLowerCase().includes(q)?'':'none'; }
+}
+function toast(msg,cls=''){
+  const d=document.createElement('div'); d.className='toast '+cls; d.textContent=msg;
+  document.getElementById('toasts').appendChild(d);
+  setTimeout(()=>d.remove(),3200);
+}
+function openModal(html){ document.getElementById('modalBox').innerHTML=html; document.getElementById('modalBg').classList.add('show'); }
+function closeModal(){ document.getElementById('modalBg').classList.remove('show'); }
+
+/* ================= boot ================= */
+document.getElementById('langBtn').textContent = lang.toUpperCase();
+applyTheme(localStorage.getItem('zs_theme')||'gold');
+renderNav(); render(); renderNP(); renderSide();
+(async()=>{
+  await Promise.all([poll(), refreshCfg()]);
+  refreshSavedWifi();
+  render(); renderNP(); renderSide();
+  refreshLib().then(()=>render());
+  setInterval(poll, 5000);
+  setInterval(refreshSig, 10000);
+})();
+</script>
+</body>
+</html>

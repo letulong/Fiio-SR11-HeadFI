@@ -1,0 +1,14 @@
+[Unit]
+Description=FiiO SR11 Background Album Cover Pre-Caching Daemon
+After=network.target sound.target mpd.service
+
+[Service]
+Type=simple
+Nice=19
+IOSchedulingClass=idle
+CPUAffinity=0 1
+ExecStart=/usr/local/bin/fiio-cover-precache.py
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
