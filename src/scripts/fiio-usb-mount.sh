@@ -29,8 +29,16 @@ case "$ACTION" in
         
         # 1. Mount physical drive
         if ! grep -F -qs "$MEDIA_DIR" "$PROCMOUNTS"; then
-            FSTYPE=$(blkid -o value -s TYPE "$DEVPATH" 2>/dev/null || echo "auto")
-            mount -t "$FSTYPE" -o noatime,nodiratime,errors=continue "$DEVPATH" "$MEDIA_DIR" 2>/dev/null || mount "$DEVPATH" "$MEDIA_DIR" 2>/dev/null
+            FSTYPE=$(blkid -o value -s TYPE "$DEVPATH" 2>/dev/null || true)
+            case "$FSTYPE" in
+                *"TYPE="*) FSTYPE=$(echo "$FSTYPE" | sed -n 's/.*TYPE="\([^"]*\)".*/\1/p' | head -n 1) ;;
+                *" "*|*":"*|*"="*) FSTYPE="" ;;
+            esac
+            if [ -n "$FSTYPE" ] && [ "$FSTYPE" != "exfat" ]; then
+                mount -t "$FSTYPE" -o noatime,nodiratime,errors=continue "$DEVPATH" "$MEDIA_DIR" 2>/dev/null || mount "$DEVPATH" "$MEDIA_DIR" 2>/dev/null
+            else
+                mount -o noatime "$DEVPATH" "$MEDIA_DIR" 2>/dev/null || mount "$DEVPATH" "$MEDIA_DIR" 2>/dev/null
+            fi
         fi
         
         # Verify mount succeeded before proceeding
@@ -123,7 +131,12 @@ d.close(); s.close()
         done
 
         # 6. Multi-Drive & Health Gate: Instant Load if drive has healthy database
-        DEV_UUID=$(blkid -s UUID -o value "$DEVPATH" 2>/dev/null || blkid -s PARTUUID -o value "$DEVPATH" 2>/dev/null || echo "UNKNOWN")
+        DEV_UUID=$(blkid -s UUID -o value "$DEVPATH" 2>/dev/null || true)
+        case "$DEV_UUID" in
+            *"UUID="*) DEV_UUID=$(echo "$DEV_UUID" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p' | head -n 1) ;;
+        esac
+        [ -z "$DEV_UUID" ] && DEV_UUID=$(blkid -s PARTUUID -o value "$DEVPATH" 2>/dev/null || true)
+        [ -z "$DEV_UUID" ] && DEV_UUID="UNKNOWN"
         LAST_UUID=$(cat "$LAST_UUID_FILE" 2>/dev/null || echo "")
 
         NEED_INDEX=1
@@ -156,8 +169,8 @@ d.close(); s.close()
                 else
                     echo "[USB] Library predates the tag-aware indexer — one-time tag upgrade."
                 fi
-                mkdir -p /usr/data/fiio/db 2>/dev/null || true
-                ln -snf "$USB_DB" /usr/data/fiio/db/song.db 2>/dev/null || true
+                # Never link /usr/data/fiio/db/song.db to USB (dangling link crash-loops mq_ui at boot)
+                [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
                 echo "[USB] Healthy per-drive library detected ($DB_SONGS tracks). Instant load active!"
             elif [ "$UUID_MATCH" -eq 1 ]; then
                 echo "[USB WARN] Per-drive DB found but failed health gate ($DB_HEALTH, $DB_SONGS tracks). Reindexing required."

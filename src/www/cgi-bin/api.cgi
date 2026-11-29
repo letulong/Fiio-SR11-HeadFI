@@ -541,11 +541,9 @@ if [ -z "$DB_PATH" ]; then
                 DB_PATH="$USB_MOUNT/.fiio/db/song.db"
             fi
         fi
-        # Mirror symlink on flash for legacy apps
-        if [ -f "$DB_PATH" ] && [ ! -L /usr/data/fiio/db/song.db ]; then
-            mkdir -p /usr/data/fiio/db 2>/dev/null
-            ln -snf "$DB_PATH" /usr/data/fiio/db/song.db 2>/dev/null || true
-        fi
+        # Never overwrite /usr/data/fiio/db/song.db with a symlink to USB: if USB is unplugged
+        # on next boot, mq_ui hits ENOENT on the dangling link and crash-loops at the FIIO logo.
+        [ -L /usr/data/fiio/db/song.db ] && [ ! -e /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
     else
         # When USB is unplugged: DO NOT retain stale database path or flash cache
         DB_PATH=""

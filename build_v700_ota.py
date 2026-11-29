@@ -59,7 +59,11 @@ NQPTP = SRC / "airplay" / "nqptp-1.2.4-mipsel-sf"
 ALSA_MIN = SRC / "airplay" / "alsa_min.conf"                   # ed7bc5eb
 LIB_NOAVAHI = SRC / "airplay" / "libnoavahi.so"                # 17050c0b (NAN2008 + FP64A)
 LIB_NOAVAHI_MD5 = "17050c0b319469e0b41e2c95b5cf0f38"
-MQ_WRAP = SRC / "airplay" / "mq_player_wrap"                   # 280a6a0c
+LIB_DLNAFIX = SRC / "airplay" / "libdlnafix.so"                # 854b3867 (NAN2008 + FP64A)
+LIB_DLNAFIX_MD5 = "854b3867688f949dd28315fd3a57b43b"
+DLNA_PROXY = SRC / "dlna" / "dlna_proxy"                       # 17aae252 (BubbleUPnP guard)
+DLNA_PROXY_MD5 = "17aae252f87a691276d01e0c6c2b2017"
+MQ_WRAP = SRC / "airplay" / "mq_player_wrap"                   # 27de2bed
 ZSDISPLAYD = TOOLS_DIR / "zs_displayd-mipsel"                  # 1db1880e
 ZSDISPLAYD_MD5 = "1db1880ec192ed53da6c8a9a602dfdcf"
 ZS_TAGS = SRC / "zs-tags" / "zs_tags"                          # bee75ce5
@@ -69,11 +73,14 @@ BUSYBOX_MOD = REPO_ROOT / "busybox-mod"
 # Preflight list (Z7): every canonical input must exist BEFORE the builder
 # touches the rootfs — fail with the missing filename, never mid-overlay.
 CANONICAL_INPUTS = [NAA_BIN, SHAIRPORT_434, SHAIRPORT_339, NQPTP, ALSA_MIN,
-                    LIB_NOAVAHI, MQ_WRAP, ZSDISPLAYD, ZS_TAGS, BUSYBOX_MOD, FIOCFG]
+                    LIB_NOAVAHI, LIB_DLNAFIX, DLNA_PROXY, MQ_WRAP, ZSDISPLAYD,
+                    ZS_TAGS, BUSYBOX_MOD, FIOCFG]
 
 PINNED_INPUT_MD5S = (
     ("naa-sr11d golden", NAA_BIN, NAA_BIN_MD5),
     ("libnoavahi.so", LIB_NOAVAHI, LIB_NOAVAHI_MD5),
+    ("libdlnafix.so", LIB_DLNAFIX, LIB_DLNAFIX_MD5),
+    ("dlna_proxy", DLNA_PROXY, DLNA_PROXY_MD5),
     ("zs_displayd-mipsel", ZSDISPLAYD, ZSDISPLAYD_MD5),
     ("zs_tags", ZS_TAGS, ZS_TAGS_MD5),
 )
@@ -145,6 +152,7 @@ seed_file /usr/project/zenstream/bin/shairport-sync-339-bak /usr/data/bin/shairp
 seed_file /usr/project/zenstream/bin/nqptp                  /usr/data/bin/nqptp
 seed_file /usr/project/zenstream/bin/zs_displayd            /usr/data/bin/zs_displayd
 seed_file /usr/project/zenstream/bin/zs_tags                /usr/data/bin/zs_tags
+seed_file /usr/project/zenstream/bin/dlna_proxy             /usr/data/bin/dlna_proxy
 
 # Configs
 seed_file /usr/project/zenstream/etc/alsa_min.conf          /usr/data/etc/alsa_min.conf
@@ -157,9 +165,14 @@ for s in /usr/local/bin/*; do
     seed_file "$s" "/usr/data/fiio/scripts/$(basename "$s")"
 done
 
-# Vendor AirPlay neutralizer
+# Vendor AirPlay neutralizer + DLNA BubbleUPnP freeze guard
 seed_file /usr/project/zenstream/fiio/bin/mq_player_wrap    /usr/data/fiio/bin/mq_player_wrap
 seed_file /usr/project/zenstream/fiio/lib/libnoavahi.so     /usr/data/fiio/lib/libnoavahi.so
+seed_file /usr/project/zenstream/fiio/lib/libdlnafix.so     /usr/data/fiio/lib/libdlnafix.so
+if [ -f /usr/data/fiio/bin/mq_player_wrap ] && ! grep -qs 'libdlnafix.so' /usr/data/fiio/bin/mq_player_wrap 2>/dev/null; then
+    cp -f /usr/project/zenstream/fiio/bin/mq_player_wrap /usr/data/fiio/bin/mq_player_wrap 2>/dev/null || true
+    chmod 755 /usr/data/fiio/bin/mq_player_wrap 2>/dev/null || true
+fi
 seed_file /usr/bin/mq_player                                /usr/data/fiio/player/mq_player
 
 # Default engine = NAA (authoritative for boot restore)
@@ -220,7 +233,9 @@ if [ -d "/etc/product_version/SR11" ]; then
     [ -x /usr/local/bin/fiio-system-tune.sh ] && /usr/local/bin/fiio-system-tune.sh >/dev/null 2>&1 || true
 
     # Vendor audio pipeline (mq_ui supervises mq_player; watchdog neutralizes
-    # vendor AirPlay via bind-mounted wrapper)
+    # vendor AirPlay via bind-mounted wrapper). Guard against dangling song.db
+    # symlinks from older builds that otherwise crash-loop mq_ui at the FIIO logo.
+    [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
     mq_ui &
     sleep 3
     while true; do
@@ -289,6 +304,7 @@ def overlay(rootfs: Path, work: Path) -> None:
     shutil.copy2(NQPTP, seed / "bin" / "nqptp")
     shutil.copy2(ZSDISPLAYD, seed / "bin" / "zs_displayd")
     shutil.copy2(ZS_TAGS, seed / "bin" / "zs_tags")
+    shutil.copy2(DLNA_PROXY, seed / "bin" / "dlna_proxy")
     for b in (seed / "bin").iterdir():
         b.chmod(0o755)
 
@@ -298,11 +314,13 @@ def overlay(rootfs: Path, work: Path) -> None:
     for c in (seed / "etc").iterdir():
         c.chmod(0o644)
 
-    print("[overlay] neutralizer -> /usr/project/zenstream/fiio/")
+    print("[overlay] neutralizer + dlna fix -> /usr/project/zenstream/fiio/")
     shutil.copy2(LIB_NOAVAHI, seed / "fiio" / "lib" / "libnoavahi.so")
+    shutil.copy2(LIB_DLNAFIX, seed / "fiio" / "lib" / "libdlnafix.so")
     shutil.copy2(MQ_WRAP, seed / "fiio" / "bin" / "mq_player_wrap")
     (seed / "fiio" / "bin" / "mq_player_wrap").chmod(0o755)
     (seed / "fiio" / "lib" / "libnoavahi.so").chmod(0o644)
+    (seed / "fiio" / "lib" / "libdlnafix.so").chmod(0o644)
 
     print("[overlay] scripts -> /usr/local/bin/ (read-only + seed source)")
     lbin = rootfs / "usr" / "local" / "bin"

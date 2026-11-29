@@ -32,7 +32,7 @@
 | **Storage Architecture** | Dedicated per-drive USB partition (`.fiio/db/song.db`), drive-UUID persistence, atomic SQLite WAL |
 | **Flash Protection** | `/usr/data/fiio/log` mounted on RAM `tmpfs` to eliminate SPI NAND flash wear |
 | **Base Platform** | FiiO SR11 Official V630/V640 (Stock rollback supported anytime) |
-| **USB Installer (1 File)** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `08ae0c071fb7edfedd1b490b8041d2c5`) |
+| **USB Installer (1 File)** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `5009d84b09ea7a1be7c1b5a5645d619e`) |
 | **USB Audio Output** | USB Audio Class 2.0 Host (PCM 44.1k..768kHz / 32-bit, DSD64..DSD512 Native & DoP) |
 | **Coaxial & Optical** | Ingenic Hardware S/PDIF Gold-Plated RCA + Toslink Optical (PCM 44.1k..192kHz / 24-bit, DoP DSD64) |
 | **HQPlayer 5 NAA Engine** | Native Daemon `naa-sr11d` (Ingenic X2000 MIPS32r2, POSIX TCP/UDP 43210, mDNS Avahi, Zero Hardcode) |
@@ -142,9 +142,9 @@
 
 ## INSTALLATION & DEPLOYMENT (USB 1-FILE ONLY FOR END-USERS)
 
-> **Important:** Do **not** upgrade firmware via Web UI. End-users must update via a **single USB stick** (`SR11_update_v700.zip`) for safe bootloader checksum validation.
+>  **Important:** Do **not** upgrade firmware via Web UI. End-users must update via a **single USB stick** (`SR11_update_v700.zip`) for safe bootloader checksum validation.
 
-1. Download **`SR11_update_v700.zip`** (MD5 `08ae0c071fb7edfedd1b490b8041d2c5`) from [`Fiio-SR11-HeadFI` Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
+1. Download **`SR11_update_v700.zip`** (MD5 `5009d84b09ea7a1be7c1b5a5645d619e`) from [`Fiio-SR11-HeadFI` Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
 2. Format a USB stick as **FAT32** or **exFAT** and copy **`SR11_update_v700.zip`** directly to the **root directory** (do **not** unzip).
 3. With SR11 powered on, plug the USB stick into the rear **USB-A** port, confirm **Yes** on the front screen, and wait ~2 minutes for reboot into **V700**.
 4. Open **`http://sr11.local`** (or the IP shown on the LCD). Full Head-Fi guide & troubleshooting: [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md).

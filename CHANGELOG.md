@@ -5,9 +5,16 @@ Toàn bộ lịch sử phát triển, tối ưu hệ thống, sửa lỗi và b�
 
 ---
 
-## [V700] - 2026-11-29 (V700 Community Release — Fast USB Playback + Full Transport Audit + Two-Way Knob/Web Sync + Single AirPlay 2)
+## [V700] - 2026-11-29 (V700 Community Release — BubbleUPnP DLNA Anti-Freeze + Boot Symlink Safety + Fast USB Playback + Two-Way Knob/Web Sync + Single AirPlay 2)
 
-OTA Zip: [`FiiO_SR11_ZenStream_V700_Custom_OTA.zip`](FiiO_SR11_ZenStream_V700_Custom_OTA.zip) (`74,509,311` bytes · `71.06 MB` · MD5 `08ae0c071fb7edfedd1b490b8041d2c5` · SHA-256 `99c1d7df202e9c49a1366a39a014b22cadc67dc18640ce4e8b2e2309e2b79197`) · Host suite: **198 passed, 1 skipped** (`199` tests).
+OTA Zip: [`FiiO_SR11_ZenStream_V700_Custom_OTA.zip`](FiiO_SR11_ZenStream_V700_Custom_OTA.zip) (`74,551,639` bytes · `71.10 MB` · MD5 `5009d84b09ea7a1be7c1b5a5645d619e` · SHA-256 `830bf7a52c0e7c564f52a4defaa8c330a3c643ef518d47062ee738119a369a41`) · Host suite: **205 passed, 1 skipped** (`206` tests).
+
+- **BubbleUPnP / DLNA Album-Switch Freeze Fix (`src/dlna/dlna_proxy.c`, `src/airplay/libdlnafix.c`, `src/airplay/mq_player_wrap`):**
+  - Live SOAP reproduction against `mq_player` (`dlna_player.c` / `libupnp 1.8.8` / `gmrender-resurrect`) pinned the permanent DLNA freeze ("start playing an album via BubbleUPnP, then switch to something else without pressing Stop") to two deadlocks: (1) calling `Stop` or `SetAVTransportURI` after `SetNextAVTransportURI` was armed permanently deadlocked `mq_player`'s UPnP thread until switching audio modes; (2) calling `SetAVTransportURI` while `PAUSED_PLAYBACK` stalled `>6s`.
+  - Built freestanding MIPS32r2 `NAN2008+FP64A` shim `libdlnafix.so` (`2,432` bytes, loaded alongside `libnoavahi.so` in `mq_player_wrap`) to redirect `mq_player`'s UPnP bind (`49494..49520` -> `127.0.0.1:49594+`) while preserving LAN `getsockname()` for SSDP/description consistency, plus static musl guard daemon `/usr/data/bin/dlna_proxy` (`100,092` bytes, `~96 kB` RSS) on `:49494` which strips `SetNextAVTransportURI` from `rendertransportSCPD.xml` (returning UPnP Fault `401`), serializes & sends synthetic `Stop` before `SetAVTransportURI`, and auto-recovers a wedged `mq_player`. Verified live on `192.168.1.32` across album switches without Stop (`205ms`), paused switches (`116ms`), and 5x rapid skips (`190-230ms`).
+- **Boot Logo (`FIIO`) Dangling `song.db` Symlink Fix & ExFAT USB Boot Auto-Mount (`api.cgi`, `fiio-usb-mount.sh`, `fiio-music-indexer.sh`, `fiio-wifi-watchdog.sh`, `build_v700_ota.py`):**
+  - Eliminated `ln -snf ... /usr/data/fiio/db/song.db` so booting without the indexed USB drive no longer leaves a dangling symlink that causes `mq_ui` (`db_manager.c:220`) to crash-loop on the `FIIO` logo; added dangling symlink cleanup in `fiio_init.sh` (before `mq_ui &`) and `api.cgi`, BusyBox `blkid` `TYPE`/`UUID` extraction in `fiio-usb-mount.sh` (tested with `exFAT` 750GB drive), and up to 4 boot retry attempts in `fiio-wifi-watchdog.sh` when `/media/MUSIK` is not yet mounted.
+  - Added regression suite `tests/test_dlna_and_boot_safety.py`.
 
 - **Low-Latency USB Playback Engine & Full Feature Audit Fixes (`src/scripts/fiio-local-player.sh`, `src/www/cgi-bin/api.cgi`, `src/www/index.html`):**
   - Eliminated rapid-switch `Device or resource busy` collisions and orphan `ffmpeg`/`aplay` FIFO deadlocks in `fiio-local-player.sh`: added atomic `.cmd.lock` serialization, generation counter (`$STATE_DIR/gen`) to stop superseded workers from retrying `plughw:` or advancing tracks, zero-sleep stop fast-path when idle, `/proc/*/cmdline` cleanup, async background `fiio-sr11-display.sh sync`, skip redundant daemon/DB work when already in `local` mode, and `ffmpeg -analyzeduration 0 -probesize 512k` + `aplay -B 80000` (measured DAC open cut from `~670ms` -> `~140ms`).
@@ -54,19 +61,19 @@ Owner feedback: "di chuyển qua các mode thì không tắt mode cũ nên bị 
 - *Restore theo DISCONNECT:* Mac **ngắt kết nối** A2DP (PCM biến mất khỏi bluealsa-cli) mới restore engine cũ — **pause không flap mode**.
 - *Guard giữ nguyên:* BT chỉ chiếm DAC khi không session nào đang stream (ESTABLISHED 43210/:5050); HQPlayer/AirPlay đang phát không bao giờ bị giật. Output `-D plughw:<registry DAC>` (USB DAC khi cắm, onboard khi không).
 - *Deploy + verify:* máy về trạng thái sạch NAA (PID 15381), aplay listener sống (2264, -D USB DAC), shairport listener bình thường, 24/24 md5.
-- *Ý nghĩa:* đổi mode qua UI -> engine DAC-owner cũ dừng đúng (worker stop steps đã có); BT nối sẵn chỉ "giành DAC" khi BẮT ĐẦU phát; pause không làm đổi mode; ngắt BT -> về engine cũ.
+- *Ý nghĩa:* đổi mode qua UI → engine DAC-owner cũ dừng đúng (worker stop steps đã có); BT nối sẵn chỉ "giành DAC" khi BẮT ĐẦU phát; pause không làm đổi mode; ngắt BT → về engine cũ.
 - *Còn mở:* N8/N9/N12, N77 rest, N80 (chờ quyết), Z12/Z13, device tests (PHẦN 6 §15).
 
 ## [V700.19] - 2026-11-29 (N118 — Bluetooth session arbitration: BT phát được thật)
 
 Owner report: "phát thử bluetooth không được". Diagnose live trên máy (192.168.1.32): BT stack SỐNG (hci0 UP, bluetoothd, bluealsa a2dp-sink LDAC), Mac ĐÃ nối A2DP ("Connected: yes") — nhưng (a) máy đang NAA (chiếm DAC), (b) `bluealsa-aplay` không chạy (không ai kéo audio từ bluealsa ra DAC), (c) lần đầu spawn bị "Couldn't open PCM: Device or resource busy" (transport kẹt) — restart bluealsa sạch ngay.
 
-- *N118 — BT session arbitration trong watchdog (block 6c-3, mirror AirPlay arbiter V700.3):* mỗi cycle (5s): **A2DP nối tới** (bluealsa-cli có a2dpsnk) + **không session nào đang stream** (không ESTABLISHED 43210/:5050) -> tự switch `audio_mode=bt` + DB=2 + stop NAA/Squeezelite/shairport + spawn `bluealsa-aplay -D <DAC registry>` (USB DAC khi cắm, onboard khi không — đọc `/run/fiio/dac.json`); **lưu mode cũ** vào `/dev/shm/fiio/.bt_prev_mode`. **A2DP ngắt** -> kill aplay + **restore engine cũ** (naa/squeezelite/airplay). HQPlayer/AirPlay đang stream không bao giờ bị giật (guard ESTABLISHED).
-- *BT transport self-heal:* aplay log lặp "Couldn't open PCM" -> watchdog tự restart bluealsa stack (kẹt transport quan sát live 29/11 — restart sạch ngay).
+- *N118 — BT session arbitration trong watchdog (block 6c-3, mirror AirPlay arbiter V700.3):* mỗi cycle (5s): **A2DP nối tới** (bluealsa-cli có a2dpsnk) + **không session nào đang stream** (không ESTABLISHED 43210/:5050) → tự switch `audio_mode=bt` + DB=2 + stop NAA/Squeezelite/shairport + spawn `bluealsa-aplay -D <DAC registry>` (USB DAC khi cắm, onboard khi không — đọc `/run/fiio/dac.json`); **lưu mode cũ** vào `/dev/shm/fiio/.bt_prev_mode`. **A2DP ngắt** → kill aplay + **restore engine cũ** (naa/squeezelite/airplay). HQPlayer/AirPlay đang stream không bao giờ bị giật (guard ESTABLISHED).
+- *BT transport self-heal:* aplay log lặp "Couldn't open PCM" → watchdog tự restart bluealsa stack (kẹt transport quan sát live 29/11 — restart sạch ngay).
 - *Output routing:* bluealsa-aplay KHÔNG có `-D` thì rơi default ALSA (không asound.conf trên máy) — trước đây không trỏ DAC ⇒ thêm `-D plughw:<registry device>`.
-- *Live evidence:* switch BT qua API -> naa dừng, audio_mode=bt; Mac nối A2DP -> bluealsa-aplay tạo PCM worker cho MAC address; sau restart bluealsa -> "Starting PCM loop" (hết busy).
+- *Live evidence:* switch BT qua API → naa dừng, audio_mode=bt; Mac nối A2DP → bluealsa-aplay tạo PCM worker cho MAC address; sau restart bluealsa → "Starting PCM loop" (hết busy).
 - *Deploy:* watchdog mới lên máy (24/24 md5), watchdog restart để nhận logic mới.
-- **Anh test lại: nối BT từ Mac/điện thoại -> phát -> nghe từ USB DAC.** Ngắt BT -> máy tự quay về engine cũ.
+- **Anh test lại: nối BT từ Mac/điện thoại → phát → nghe từ USB DAC.** Ngắt BT → máy tự quay về engine cũ.
 - *Còn mở:* N8/N9/N12, N77 rest, N80 (chờ quyết), Z12/Z13, device tests (PHẦN 6 §15).
 
 ## [V700.18] - 2026-11-29 (zs_tags: N115 + N5 + N7 + N10 + N11 — ASAN-verified; scope decision: giữ nguyên mọi mode)
@@ -75,11 +82,11 @@ Suite **163 OK (1 skip)** · golden NAA giữ `0430dcef` · binary zs_tags mới
 
 - *Scope (quyết của chủ máy 29/11):* **giữ nguyên toàn bộ mode cũ** (Roon/AirPlay/Local/BT/DLNA — vendor stack) — NAA + LMS là phần thêm vào; không retire gì.
 - *N115 (P1) — TRCK skip loop unbound:* vòng bỏ leading space/zero `zs_tags.c:99` thiếu `i < n` (fix batch 1 chỉ bound vòng digit). Giờ parse từ **buf đã decode** (N10) nên skip-loop cũ bỏ hẳn.
-- *N10 (P1, logic) — TRCK không bao giờ parse được:* code cũ quét raw payload **gồm byte encoding** (`0x03 "5/12"` -> không digit -> track rỗng). Giờ parse digit từ decoded text, dừng tự nhiên ở `/` (disc separator).
+- *N10 (P1, logic) — TRCK không bao giờ parse được:* code cũ quét raw payload **gồm byte encoding** (`0x03 "5/12"` → không digit → track rỗng). Giờ parse digit từ decoded text, dừng tự nhiên ở `/` (disc separator).
 - *N11 (P1, logic) — ID3v2.2 không ra tag:* frame id 3 ký tự (TT2/TP1/TAL/TRK) không map vào 4 ký tự. Thêm alias map trong `apply_frame`.
-- *N5 (P1) — FLAC entry-length wrap -> OOB read:* `if (pos + l > blen)` có thể overflow 32-bit -> đổi `if (l > blen - pos) break;`.
+- *N5 (P1) — FLAC entry-length wrap → OOB read:* `if (pos + l > blen)` có thể overflow 32-bit → đổi `if (l > blen - pos) break;`.
 - *N7 (P1) — rd_le32 trên block <8 byte:* thêm guard `blen < 8` trước vendor string.
-- *Verify ASAN (host):* MP3 v2.3 TRCK `5/12` -> `5`  (trước: rỗng); v2.2 TT2/TP1/TAL/TRK -> đủ title/artist/album/track  (trước: toàn rỗng); FLAC wrap-length + blen<8 -> rc=0 không crash (trước: SEGV).
+- *Verify ASAN (host):* MP3 v2.3 TRCK `5/12` → `5`  (trước: rỗng); v2.2 TT2/TP1/TAL/TRK → đủ title/artist/album/track  (trước: toàn rỗng); FLAC wrap-length + blen<8 → rc=0 không crash (trước: SEGV).
 - *Deploy:* zs_tags binary rebuild mipsel `0a1c0453` + thêm vào manifest `deploy_to_device.py` (`/usr/data/bin/zs_tags`). **Device offline lúc deploy (192.168.1.84 down) — PENDING: chạy lại deploy khi máy lên mạng.**
 - *Còn mở:* N8/N9/N12 (zs_tags batch lớn hơn), N77 rest, N76 HeadFI, N80 (chờ quyết), Z12/Z13 (cần máy+DAC), device tests (PHẦN 6 §15).
 
@@ -88,7 +95,7 @@ Suite **163 OK (1 skip)** · golden NAA giữ `0430dcef` · binary zs_tags mới
 Suite **163 OK (1 skip)** · paced 4/4 · clean build SUCCESS · **device redeployed: golden `0430dcef`, 23/23 md5**.
 
 - *Deep audit round 3:* CONFIRMED thêm 12 claim MUSE (N88–N93 web/MPD, N48b/N49/N51/N52/N62/N63 scripts, zs_tags N5/N7/N11) — **không false-positive nào**; phát hiện **N115 (P1): N6 fix batch 1 chưa đủ** (vòng skip space/zero TRCK vẫn unbound — `zs_tags.c:99`).
-- *N116 (P2) — graceful shutdown:* sig_handler `_exit(0)` bypass teardown (orphan aplay giữ DAC, ownership stale). Fix qua 3 lần iterate — bài học portability: **macOS accept() không honor SO_RCVTIMEO** nên flag-only không đủ ⇒ **self-pipe + poll()** cho accept loop + double-signal `_exit` khi operator insist. SIGTERM giờ exit 0.00s (đo thực tế). Golden xoay `7297d475 -> 0430dcef`, redeploy máy (23/23 md5).
+- *N116 (P2) — graceful shutdown:* sig_handler `_exit(0)` bypass teardown (orphan aplay giữ DAC, ownership stale). Fix qua 3 lần iterate — bài học portability: **macOS accept() không honor SO_RCVTIMEO** nên flag-only không đủ ⇒ **self-pipe + poll()** cho accept loop + double-signal `_exit` khi operator insist. SIGTERM giờ exit 0.00s (đo thực tế). Golden xoay `7297d475 → 0430dcef`, redeploy máy (23/23 md5).
 - *N117 (P3):* `--name` strncpy ép NUL khi truncate.
 - *Device:* naa PID mới 19880, mq_player=1, conf tên mới giữ nguyên.
 - *Còn mở:* N115 (fix 1 dòng — batch sau), N77 rest, N76 rest (HeadFI), N80 (chờ quyết), Z12/Z13 (cần máy+DAC), device tests (PHẦN 6 §15).
@@ -98,7 +105,7 @@ Suite **163 OK (1 skip)** · paced 4/4 · clean build SUCCESS · **device redepl
 Suite **163 OK (1 skip)** — +1 test pack→verify round-trip. Golden giữ `7297d475`.
 
 - *N73 — builder verify base-zip anchors TRƯỚC unsquashfs:* `verify_base_zip_anchors()` — đúng 1 dir `ota_v*`, chunk count/index contiguous, **hash-chain naming walk**, reconstructed size+md5 vs `ota_update.in`. Stock v630: 45 chunks, 46,903,296 bytes = anchor. Bug tự phát hiện trong quá trình viết: chain phải dùng **per-chunk md5** (chunk N mang md5 chunk N-1), KHÔNG phải running hash của ảnh — rule vendor xác minh empirical trên zip gốc. `--skip-extract` giờ có **stamp base-md5** — extract dir từ base khác bị REFUSE (hết reuse-mù-quảng).
-- *N76 (một phần) — pack→verify round-trip test thật:* `tests/test_pack_ota_roundtrip.py` — rootfs synthetic nhỏ + mksquashfs thật + base zip thật -> pack_ota -> **verify_ota_zip external anchors PASS** end-to-end (1.1s); skip sạch khi CI thiếu mksquashfs/base zip.
+- *N76 (một phần) — pack→verify round-trip test thật:* `tests/test_pack_ota_roundtrip.py` — rootfs synthetic nhỏ + mksquashfs thật + base zip thật → pack_ota → **verify_ota_zip external anchors PASS** end-to-end (1.1s); skip sạch khi CI thiếu mksquashfs/base zip.
 - *N114 — validator str cap 256* chars (strict raise, non-strict default).
 - *Còn mở:* N77 rest (deploy_client naa-entry + md5 per-file trên staging model, deploy_live bundle hash), N76 rest (HeadFI sync), N80 (chờ quyết), Z12/Z13 (cần máy+DAC).
 
@@ -106,9 +113,9 @@ Suite **163 OK (1 skip)** — +1 test pack→verify round-trip. Golden giữ `72
 
 Suite **162 OK (1 skip)** — +5 test round-trip hermetic cho verifier. Không đổi golden (không rebuild daemon).
 
-- *N78 — recovery md5 mismatch là HARD FAIL:* `REC_MD5_FALLBACK` lệch -> chặn build/deploy flash (trước đây chỉ `[WARN] "using on-disk file as truth"`); override chỉ khi `--allow-recovery-md5-mismatch` tường minh. Preflight thêm **download + md5 nội dung recovery TỪ server TRƯỚC khi erase** (HEAD Content-Length không bắt được same-size-different-content — đúng phân tích N78).
-- *N77 (autonomous_flash) — "SUCCESS với daemon chết" bất khả thi:* post-flash probe `naa-sr11d`/`shairport-sync` 3 lần × 10s — không thấy audio daemon nào -> báo FAILURE (exit 1), không `[SUCCESS]` giả.
-- *N77 (flash_v700) — reboot + version assert:* bỏ raw `sendall(b"reboot\n")` -> `run_cmd` marker-based (rc thật, mất kết nối lúc reboot là expected); post-reboot **assert version.in == 700** — máy quay về version cũ giờ exit 1 thay vì báo thành công.
+- *N78 — recovery md5 mismatch là HARD FAIL:* `REC_MD5_FALLBACK` lệch → chặn build/deploy flash (trước đây chỉ `[WARN] "using on-disk file as truth"`); override chỉ khi `--allow-recovery-md5-mismatch` tường minh. Preflight thêm **download + md5 nội dung recovery TỪ server TRƯỚC khi erase** (HEAD Content-Length không bắt được same-size-different-content — đúng phân tích N78).
+- *N77 (autonomous_flash) — "SUCCESS với daemon chết" bất khả thi:* post-flash probe `naa-sr11d`/`shairport-sync` 3 lần × 10s — không thấy audio daemon nào → báo FAILURE (exit 1), không `[SUCCESS]` giả.
+- *N77 (flash_v700) — reboot + version assert:* bỏ raw `sendall(b"reboot\n")` → `run_cmd` marker-based (rc thật, mất kết nối lúc reboot là expected); post-reboot **assert version.in == 700** — máy quay về version cũ giờ exit 1 thay vì báo thành công.
 - *N76 (một phần) — CI-able verifier test:* `tests/test_ota_zip_verifier.py` — 5 test dựng zip pack_ota-format thuần synthetic (hash-chain naming, sidecars trong ota_v dir, ota_update.in anchors, file-info lists) KHÔNG cần mksquashfs/base zip: well-formed PASS; corrupt-chunk (file-info tự regenerate nhất quán) FAIL qua anchor img_md5; 2 dir ota_v FAIL; thiếu sha sidecar rootfs FAIL; broken hash-chain FAIL. Đúng lỗ hổng "self-referential" N74 giờ có regression test trong CI.
 - *N76 (một phần) — pin mutagen:* `requirements-test.txt` `mutagen>=0.47.0,<1.0` (major-version drift không còn âm thầm break indexer).
 - *Còn mở:* N73 (chunk concat verify + --skip-extract stamp cho builder), N76 còn lại (HeadFI sync step, pack_ota round-trip dùng mksquashfs thật), N77 phần deploy_client/deploy_live, N80 (chờ quyết), Z12/Z13 (cần máy + DAC), device tests còn lại.
@@ -117,12 +124,12 @@ Suite **162 OK (1 skip)** — +5 test round-trip hermetic cho verifier. Không �
 
 Suite **157 OK (1 skip)** (test flasher đã xóa theo N71). **Deploy thành công lên máy thật** — device audit trong `AUDIT_2026-11-22.md` PHẦN 6.
 
-- *LIVE DEPLOY (192.168.1.84, MAC 40ED98132054):* pre-deploy `/usr/data/bin/naa-sr11d` = **a3a54d8e** (golden cũ!) -> sau deploy **7297d475** (batch 2b); **23/23 targets md5-verified trên máy** (N72 full); NAA restart, port 43210 LISTEN; `naa-status.json` có `output_device`. **N98 takeover test chạy TRÊN MÁY: PASS** (2 connection — session cũ shutdown thật). dns-sd: `_airplay` + `_raop` cùng tên **"FIIO SR11 AirPlay"** deviceid 12-hex — Z5 verified trên máy. Engine truth qua HTTP: naa. mq_player=1 suốt. Persistence naa/11 nguyên vẹn.
+- *LIVE DEPLOY (192.168.1.84, MAC 40ED98132054):* pre-deploy `/usr/data/bin/naa-sr11d` = **a3a54d8e** (golden cũ!) → sau deploy **7297d475** (batch 2b); **23/23 targets md5-verified trên máy** (N72 full); NAA restart, port 43210 LISTEN; `naa-status.json` có `output_device`. **N98 takeover test chạy TRÊN MÁY: PASS** (2 connection — session cũ shutdown thật). dns-sd: `_airplay` + `_raop` cùng tên **"FIIO SR11 AirPlay"** deviceid 12-hex — Z5 verified trên máy. Engine truth qua HTTP: naa. mq_player=1 suốt. Persistence naa/11 nguyên vẹn.
 - *N71 (chủ máy: "Xóa đi") — RETIRE đường flash V640 erase-first:* XÓA `tools/run_autonomous_lan_flash.py` + `tools/make_recovery_auto.py` (erase-then-stream mtd1/2/4 không read-back-before-verify); gỡ step 6/6 recovery khỏi `build_custom_v640_ota.py`; docs (WALKTHROUGH VI/EN/ZH, README EN/ZH, tools/README, TODO_FLASH) chuyển sang `autonomous_flash_v700.py` (verify-then-erase duy nhất còn lại). Test flasher xóa theo tool.
-- *N70 (một phần) — v640 builder fail-fast:* `busybox-mod` vắng giờ FAIL build (trước đây warn-and-continue -> ship OTA boot-loop). `manifest_base.txt` + gensquashfs.exe Windows-only còn nguyên làm preflight fail rõ trên macOS/Linux.
+- *N70 (một phần) — v640 builder fail-fast:* `busybox-mod` vắng giờ FAIL build (trước đây warn-and-continue → ship OTA boot-loop). `manifest_base.txt` + gensquashfs.exe Windows-only còn nguyên làm preflight fail rõ trên macOS/Linux.
 - *N72 (hoàn thiện) — deploy_to_device.py:* verify **remote md5 TỪNG file** (23 targets, phát hiện cả MISSING-on-device); preflight; golden-pin provenance check (built md5 phải khớp `tools/naa-sr11d-golden`); thêm `airplay-detect-dac.sh` vào manifest (fix Z5 lọt部署).
-- *N111 (mới, FIXED):* deploy ghi đè script watchdog đang chạy -> tiến trình cũ chạy code stale (ash lazy-read) — deploy giờ restart watchdog + killall avahi-publish-service ở step 6/6.
-- *N112 (mới, mitigated trên máy):* detect-dac "no DAC -> keep existing conf" giữ nguyên tên cũ trong khi watchdog publish tên mới -> 2 tên tạm thời; đã sửa tay conf trên máy thành "FIIO SR11 AirPlay"; fix spec: normalize trường name kể cả khi giữ alsa section.
+- *N111 (mới, FIXED):* deploy ghi đè script watchdog đang chạy → tiến trình cũ chạy code stale (ash lazy-read) — deploy giờ restart watchdog + killall avahi-publish-service ở step 6/6.
+- *N112 (mới, mitigated trên máy):* detect-dac "no DAC → keep existing conf" giữ nguyên tên cũ trong khi watchdog publish tên mới → 2 tên tạm thời; đã sửa tay conf trên máy thành "FIIO SR11 AirPlay"; fix spec: normalize trường name kể cả khi giữ alsa section.
 - *Còn mở:* N73/N77/N78 (flash tools P1), N76 còn lại, N80 (chờ quyết), Z12/Z13 (cần máy), device tests còn lại (DSD có dây, chuyển mode, chất âm) — danh sách ở PHẦN 6 §15.
 
 ## [V700.13] - 2026-11-22 (batch 2c — mode lifecycle N21/N22, verifier external anchor N74/N75, CI N76)
@@ -130,28 +137,28 @@ Suite **157 OK (1 skip)** (test flasher đã xóa theo N71). **Deploy thành cô
 Suite **158 OK (1 skip)** · paced 4/4 · clean build SUCCESS với verifier mới (external anchors).
 
 - *N21/Z15 — mq_player chỉ recycle khi target là vendor mode:* `case TARGET_ID in 8|9) skip` — NAA/Squeezelite sở hữu DAC độc quyền, kill+respawn vô điều kiện mỗi switch là nguồn leak chính (watchdog dedup chỉ là lưới cuối). `fiio-apply-config.sh` kiểm tra: KHÔNG spawn mq_player (chỉ comment) — phần Z15 codeable đã phủ bởi N21.
-- *N22 — AirPlay switch verify trong worker:* trước đây chỉ ghi `audio_mode` rồi trông watchdog (UI false-error N104). Giờ: regenerate conf theo DAC hiện tại (airplay-detect-dac) -> spawn shairport đúng cách watchdog làm -> verify bounded 6s -> nếu không lên thì kmsg + để watchdog heal.
+- *N22 — AirPlay switch verify trong worker:* trước đây chỉ ghi `audio_mode` rồi trông watchdog (UI false-error N104). Giờ: regenerate conf theo DAC hiện tại (airplay-detect-dac) → spawn shairport đúng cách watchdog làm → verify bounded 6s → nếu không lên thì kmsg + để watchdog heal.
 - *N75 — verify_manifest.py sửa cwd-fragile + pin fields:* `--manifest/--root/--skip-pin`; check `dirty=false`, `git_commit` 40-hex, `ota_kernel_sha256 == lan_kernel_sha256`. Hai test tự-defeat (clean-run phụ thuộc artifact gitignored + zip V640 không có trên clean checkout) chuyển sang **fixture tự dựng trong temp dir** — CI/clean checkout giờ chạy được thật; thêm negative dirty-pin case.
-- *N74 — verify_ota_zip.py external anchor (hết self-referential):* verify theo nguồn độc lập với file-info lists: đúng 1 dir `ota_v*` mỗi prefix + sentinel `.ok`; `ota_config.in` current_version khớp dir; **ota_update.in `img_size`/`img_md5` đối chiếu với image tái dựng từ chunks**; walk hash-chain (chunk N mang md5 chunk N-1, chunk 0000 mang full md5); sidecar `ota_md5_*` khớp anchor; **sha256 sidecar BẮT BUỘC cho rootfs do mình pack** (vendor-format kernel/recovery MD5-only: verify nếu có). Negative tests: chunk corrupt -> FAIL; 2 dir `ota_v*` -> FAIL; thiếu sha sidecar -> FAIL. Round-trip trên zip thật: rootfs 57 chunks, 59,584,512 bytes = anchor.
+- *N74 — verify_ota_zip.py external anchor (hết self-referential):* verify theo nguồn độc lập với file-info lists: đúng 1 dir `ota_v*` mỗi prefix + sentinel `.ok`; `ota_config.in` current_version khớp dir; **ota_update.in `img_size`/`img_md5` đối chiếu với image tái dựng từ chunks**; walk hash-chain (chunk N mang md5 chunk N-1, chunk 0000 mang full md5); sidecar `ota_md5_*` khớp anchor; **sha256 sidecar BẮT BUỘC cho rootfs do mình pack** (vendor-format kernel/recovery MD5-only: verify nếu có). Negative tests: chunk corrupt → FAIL; 2 dir `ota_v*` → FAIL; thiếu sha sidecar → FAIL. Round-trip trên zip thật: rootfs 57 chunks, 59,584,512 bytes = anchor.
 - *N76 (một phần) — CI:* `audit.yml` giờ `py_compile build_v700_ota.py build_custom_v640_ota.py` (builder thoát CI từ trước); `release.yml` **parameterize version từ tag** — trước đây hardcode V640 nên tag `v700` sẽ release nhầm zip; verify step dùng `--manifest` tường minh.
 - *Còn mở:* N70/N71 retire V640 flash path (cần quyết giữ/bỏ V640 của chủ máy), N73 (chunk concat verify + --skip-extract stamp), N76 phần còn lại (HeadFI sync, pack_ota round-trip CI), N77/N78 flash finish gaps, N80 (chờ quyết), Z12/Z13, device tests.
 
 ## [V700.12] - 2026-11-22 (batch 2b — audit self-pass: takeover thật, mode-switch race, deploy tool, web/api fixes)
 
-Nhóm fix theo `AUDIT_2026-11-22.md` (self-audit 3 vòng, findings N98–N110 + verify claim MUSE N18–N88). Suite **158 test OK (1 skip)** — thêm takeover test + fallback test; clean build SUCCESS; golden xoay `ee9ce9f2` -> **`7297d475`** (rebuild mipsel zig).
+Nhóm fix theo `AUDIT_2026-11-22.md` (self-audit 3 vòng, findings N98–N110 + verify claim MUSE N18–N88). Suite **158 test OK (1 skip)** — thêm takeover test + fallback test; clean build SUCCESS; golden xoay `ee9ce9f2` → **`7297d475`** (rebuild mipsel zig).
 
-- *N98 (P0) — single-stream takeover THẬT:* batch 1 chỉ có biến chết `g_stream_sock` (write-only); giờ có mutex + generation counter — start mới `shutdown()` socket session cũ, chờ teardown xong (gen bump, tối đa 2s) rồi mới build pipeline; worker cũ release ownership ở teardown; protocol test mới: 2 connection đồng thời -> start mới thắng, socket cũ nhận EOF, 1 aplay duy nhất.
+- *N98 (P0) — single-stream takeover THẬT:* batch 1 chỉ có biến chết `g_stream_sock` (write-only); giờ có mutex + generation counter — start mới `shutdown()` socket session cũ, chờ teardown xong (gen bump, tối đa 2s) rồi mới build pipeline; worker cũ release ownership ở teardown; protocol test mới: 2 connection đồng thời → start mới thắng, socket cũ nhận EOF, 1 aplay duy nhất.
 - *N99 (P1) — checkpoint stop→start trong 3 nhánh `zs_apply_mode` (spec Z3.2 còn thiếu):* `mode_seq_check` ngay sau stop, trước start (nhánh NAA / Squeezelite / else) — worker supersede không còn chạy xong start cũ.
 - *N19 (P1) — MODE_SEQ mint atomic:* mkdir-lock thay cat-then-echo — 2 CGI đồng thời không còn mint cùng sequence (checkpoint cũ chỉ so khớp); fallback non-atomic sau 1s contention để không chặn switch.
 - *N20 (P1) — stop verify có giới hạn:* chờ `pidof` biến mất (tối đa 2s, vendor-respawn không treo) trước khi start engine mới.
-- *N39 (P1) — waitpid escalation:* `terminate_pid_bounded()` — SIGTERM -> chờ 1.5s -> SIGKILL -> chờ 1s -> cảnh báo và bỏ qua; aplay wedged D-state không còn treo worker/shutdown daemon (thay cả 3 kill+wait blocking).
+- *N39 (P1) — waitpid escalation:* `terminate_pid_bounded()` — SIGTERM → chờ 1.5s → SIGKILL → chờ 1s → cảnh báo và bỏ qua; aplay wedged D-state không còn treo worker/shutdown daemon (thay cả 3 kill+wait blocking).
 - *N40 (P1) — FD_CLOEXEC:* server socket + accepted client sockets + discovery UDP socket — aplay không còn kế thừa socket daemon (FIN hết bị giữ lại bởi child).
-- *N102 (P2) — DSD rate validate:* rate < 2822400 hoặc không chia hết 32 -> lỗi rõ `Invalid DSD rate` trước khi chia; bỏ fallback `aplay_rate = rate`.
+- *N102 (P2) — DSD rate validate:* rate < 2822400 hoặc không chia hết 32 → lỗi rõ `Invalid DSD rate` trước khi chia; bỏ fallback `aplay_rate = rate`.
 - *N103 (P3) — `g_output_device` clear trên mọi error path* (stream lạ + DSD không hỗ trợ + rate invalid).
 - *N109 (P2) — `g_output_device` mutex:* writer/reader khoá chung — status JSON không còn torn khi 2 session race.
-- *N72 (P0, nặng hơn MUSE mô tả) — deploy_to_device.py HỎNG THẬT TẠI HEAD:* manifest còn liệt kê `squeezelite.service` đã xóa từ `418bcbb1` -> deploy upload ~15 file rồi chết. Gỡ entry stale + **preflight-toàn-bộ-trước-upload**.
-- *N82 (P1) — restore_config/save_settings chết:* `PAYLOAD=$(cat)` sau khi stdin đã consume -> luôn "Không nhận được payload". Giờ dùng `POST_BODY` (đọc 1 lần ở đầu script) + fallback stdin cho caller không gửi CONTENT_LENGTH.
-- *N85 (P1) — togglePureAudio nói dối:* `api('pure_audio' + '&enabled=…')` dính encode vào action value -> Invalid action mà UI vẫn toast thành công. Gửi `enabled` như param thật (index_v1 dùng zenPost raw URL nên không ảnh hưởng; index2 không có handler).
+- *N72 (P0, nặng hơn MUSE mô tả) — deploy_to_device.py HỎNG THẬT TẠI HEAD:* manifest còn liệt kê `squeezelite.service` đã xóa từ `418bcbb1` → deploy upload ~15 file rồi chết. Gỡ entry stale + **preflight-toàn-bộ-trước-upload**.
+- *N82 (P1) — restore_config/save_settings chết:* `PAYLOAD=$(cat)` sau khi stdin đã consume → luôn "Không nhận được payload". Giờ dùng `POST_BODY` (đọc 1 lần ở đầu script) + fallback stdin cho caller không gửi CONTENT_LENGTH.
+- *N85 (P1) — togglePureAudio nói dối:* `api('pure_audio' + '&enabled=…')` dính encode vào action value → Invalid action mà UI vẫn toast thành công. Gửi `enabled` như param thật (index_v1 dùng zenPost raw URL nên không ảnh hưởng; index2 không có handler).
 - *N86 (P1) — audio_settings JSON injection:* allowlist từng field (`bitperfect` true/false, `dsd_mode` enum/số, `buffer_size` `[\w]`, `output_device` số) + atomic write (tmp+mv) — payload JSON-break không còn inject key vào file được serve lại verbatim.
 - *N87 (P1) — validator thiếu nhánh `str`:* `wifi_radio_policy` (schema khai str+choices) bị drop âm thầm khỏi mọi save_settings. Thêm nhánh str validate theo choices.
 - *N108 (P3) — dọn comment trùng* trong spawn block.
@@ -162,21 +169,21 @@ Nhóm fix theo `AUDIT_2026-11-22.md` (self-audit 3 vòng, findings N98–N110 + 
 
 Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Suite host **156 test OK (1 skip)**, clean-checkout build **SUCCESS**, image verify từng mục.
 
-- *Z1+Z14 — DSD native (P0):* `naa_control.c` start handler giờ phân loại stream ngay khi parse: `stream="sdm"` -> `aplay -f DSD_U32_BE` với **ALSA word rate = dsd_rate/32** (DSD64 2822400→88200, DSD128→176400, DSD256→352800, DSD512→705600) — trước đây launch S32_LE ở DSD rate -> aplay chết configure; chỉ bật khi device đã chọn thật sự có DSD (stream0/hw-refine), không có capability thì lỗi rõ `Native DSD not supported by output device`; stream lạ (không phải pcm/sdm/dop/dop2) -> lỗi `Unsupported stream type`, không bao giờ start OK; DoP giữ passthrough PCM như cũ. `flow_target_bytes` dùng `is_sdm ? channels : channels*(bits/8)` (Z14 — bits=1 không còn chia 0).
-- *Z10 — Registry validation + loud fallback (P1):* bước 1 registry trong `detect_alsa_devices()` verify card còn tồn tại trong ALSA (`/proc/asound/cardN/id`) — registry stale-present không còn bơm phantom `hw:1,0` tự pass checkpoint; khi HQPlayer yêu cầu device không còn, log to `[NAA-CTRL] Requested device ... unavailable — falling back to ...` và `naa-status.json` có field mới `output_device` (route thật); không còn device nào -> start trả `error="No audio output device"`.
+- *Z1+Z14 — DSD native (P0):* `naa_control.c` start handler giờ phân loại stream ngay khi parse: `stream="sdm"` → `aplay -f DSD_U32_BE` với **ALSA word rate = dsd_rate/32** (DSD64 2822400→88200, DSD128→176400, DSD256→352800, DSD512→705600) — trước đây launch S32_LE ở DSD rate → aplay chết configure; chỉ bật khi device đã chọn thật sự có DSD (stream0/hw-refine), không có capability thì lỗi rõ `Native DSD not supported by output device`; stream lạ (không phải pcm/sdm/dop/dop2) → lỗi `Unsupported stream type`, không bao giờ start OK; DoP giữ passthrough PCM như cũ. `flow_target_bytes` dùng `is_sdm ? channels : channels*(bits/8)` (Z14 — bits=1 không còn chia 0).
+- *Z10 — Registry validation + loud fallback (P1):* bước 1 registry trong `detect_alsa_devices()` verify card còn tồn tại trong ALSA (`/proc/asound/cardN/id`) — registry stale-present không còn bơm phantom `hw:1,0` tự pass checkpoint; khi HQPlayer yêu cầu device không còn, log to `[NAA-CTRL] Requested device ... unavailable — falling back to ...` và `naa-status.json` có field mới `output_device` (route thật); không còn device nào → start trả `error="No audio output device"`.
 - *Z6 — Pacing double-trigger + fill assert (P1):* golden trigger `0.0f` trở thành `#else` của block pacing — mọi cấu hình build đều đúng **1 trigger mỗi data block**; `make PACING=1 host` build variant paced (binary `naa-sr11d-host-paced`) để test Z12, Makefile mặc định vẫn pacing OFF; protocol test giờ **assert fill thật** (N32): build mặc định fill==0.0 từng trigger, paced build fill trong [0, 0.85] — lỗ hổng suite-xanh-nhưng-không-bắt-fill của 17/11 đã bịt.
 - *Z4 — Telnet/FTP gate (P0):* V700 builder từng chạy telnetd+ftpd vô điều kiện (hồi quy so với V640); giờ gate sau flag `/usr/data/fiio/enable_debug` (hoặc `/etc/enable_debug`) — build mặc định đóng port 23/21, đã verify trong rootfs build.
-- *Z7 — Builder provenance (P1):* `NAA_BIN` trỏ `src/naa-sr11d/naa-sr11d` (file không tồn tại -> clean-checkout build fail FileNotFoundError) giờ trỏ `tools/naa-sr11d-golden` với pin md5 **ee9ce9f2…** (golden rebuild sau batch N35/N36 — trước batch là a3a54d8e; strings-verified: buffer 100ms/20ms, không DEFERRED); preflight kiểm tra toàn bộ canonical input + md5 golden TRƯỚC khi đụng rootfs; verify md5 lần 2 ngay trước copy. Clean build end-to-end SUCCESS, image chứa binary đúng pin.
+- *Z7 — Builder provenance (P1):* `NAA_BIN` trỏ `src/naa-sr11d/naa-sr11d` (file không tồn tại → clean-checkout build fail FileNotFoundError) giờ trỏ `tools/naa-sr11d-golden` với pin md5 **ee9ce9f2…** (golden rebuild sau batch N35/N36 — trước batch là a3a54d8e; strings-verified: buffer 100ms/20ms, không DEFERRED); preflight kiểm tra toàn bộ canonical input + md5 golden TRƯỚC khi đụng rootfs; verify md5 lần 2 ngay trước copy. Clean build end-to-end SUCCESS, image chứa binary đúng pin.
 - *Z5 — AirPlay 1 entry (P1):* deviceid TXT của `_airplay._tcp` strip dấu `:` khớp format 12-hex của `_raop._tcp` (shairport); tên receiver thống nhất **"FIIO SR11 AirPlay"** ở cả 3 chỗ (watchdog avahi-publish, `airplay-detect-dac.sh` conf template, `DEFAULT_SHAIRPORT_CONF` builder) — không còn trùng tên vendor "FIIO SR11"; cặp record `_airplay`/`_raop` giờ gom được thành 1 entry trên macOS picker.
-- *Z9 — UI không dừng ở "ok" (P1, chọn Phương án B):* `set_work_mode` là async — CGI "ok" chỉ nghĩa là đã nhận yêu cầu; `switchMode` ở cả 3 UI (`index.html`, `index2.html`, `index_v1.html`) giờ poll engine-truth (`get_work_mode` pidof-verified) tối đa 8s: engine lên , không lên -> toast lỗi rõ ràng + pointer tới naa.log (trước đây chỉ log /dev/kmsg rồi báo thành công).
+- *Z9 — UI không dừng ở "ok" (P1, chọn Phương án B):* `set_work_mode` là async — CGI "ok" chỉ nghĩa là đã nhận yêu cầu; `switchMode` ở cả 3 UI (`index.html`, `index2.html`, `index_v1.html`) giờ poll engine-truth (`get_work_mode` pidof-verified) tối đa 8s: engine lên , không lên → toast lỗi rõ ràng + pointer tới naa.log (trước đây chỉ log /dev/kmsg rồi báo thành công).
 - *Z11 — Xóa `src/fiio-wifi-watchdog.sh` (P2):* file cũ 45,964 byte (SHA1 `7f17d646…`, không có IGMP/self-heal/dedup) đã xóa; không còn reference nào ngoài tài liệu lịch sử; image build chỉ chứa bản canonical `src/scripts/`.
-- *Verify:* `python3 -m unittest discover tests` -> **156 tests, OK (1 skip)**; protocol test chạy cả 2 cấu hình (golden + `NAA_PACED_BUILD=1`) 4/4 PASS; clean-checkout `python3 build_v700_ota.py` SUCCESS; image verify: telnet gate có mặt, naa md5 = pin, shairport name đúng, chỉ 1 watchdog.
+- *Verify:* `python3 -m unittest discover tests` → **156 tests, OK (1 skip)**; protocol test chạy cả 2 cấu hình (golden + `NAA_PACED_BUILD=1`) 4/4 PASS; clean-checkout `python3 build_v700_ota.py` SUCCESS; image verify: telnet gate có mặt, naa md5 = pin, shairport name đúng, chỉ 1 watchdog.
 
 ## [V700.10] - 2026-11-21 (mq_player dedup guard + gỡ service `_slimproto` + flash V700.10)
 
-- *Dedup mq_player:* watchdog thêm guard (dòng 714–735) — `pidof mq_player` >1 instance -> giữ NEWEST (start tick `/proc/PID/stat` field 22), `kill -9` phần còn lại; commit `418bcbb1`. Caveat đã ghi trong audit: guard chỉ dọn sau leak, nguồn spawn chưa giảm (Z15 còn mở).
+- *Dedup mq_player:* watchdog thêm guard (dòng 714–735) — `pidof mq_player` >1 instance → giữ NEWEST (start tick `/proc/PID/stat` field 22), `kill -9` phần còn lại; commit `418bcbb1`. Caveat đã ghi trong audit: guard chỉ dọn sau leak, nguồn spawn chưa giảm (Z15 còn mở).
 - *Gỡ `_slimproto` device-copy:* `src/etc/avahi/services/squeezelite.service` xóa — LMS map DB=9 giữ nguyên (`api.cgi` 8→11, LCD case 9 "LMS").
-- *Golden NAA:* runtime quay về semantics golden (commit `a5b43088` — pacing compiled OUT sau khi paced build segfault mid-stream không log); binary deploy a3a54d8e; ring 8MB + ETIMEDOUT fix giữ lại; USB DAC rút vật lý sáng 21/11 -> NAA fallback im lặng sang onboard (doc `266edd27`, fix gốc ở Z10 của V700.11).
+- *Golden NAA:* runtime quay về semantics golden (commit `a5b43088` — pacing compiled OUT sau khi paced build segfault mid-stream không log); binary deploy a3a54d8e; ring 8MB + ETIMEDOUT fix giữ lại; USB DAC rút vật lý sáng 21/11 → NAA fallback im lặng sang onboard (doc `266edd27`, fix gốc ở Z10 của V700.11).
 - *Flash V700.10:* rootfs md5 `0d842472…`, recovery `59434311…` (`rec_v700_manifest.json` xoay; http_host .87→.85).
 
 ## [V700.9] - 2026-11-17 (revert runtime về golden streaming semantics)
@@ -189,7 +196,7 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ## [V700.7] - 2026-11-17 (fallback AirPlay entry không tái xuất sau boot sạch)
 
-- Device observation (dns-sd 17/11, commit `58e19483`): sau boot sạch V700.7 chỉ còn ĐÚNG 1 entry AirPlay — entry fallback mq_player (`40ED98132054@FIIO SR11`) không quay lại; duplicate còn lại (nếu có) do rename + deviceid mismatch -> xử lý ở V700.11/Z5.
+- Device observation (dns-sd 17/11, commit `58e19483`): sau boot sạch V700.7 chỉ còn ĐÚNG 1 entry AirPlay — entry fallback mq_player (`40ED98132054@FIIO SR11`) không quay lại; duplicate còn lại (nếu có) do rename + deviceid mismatch → xử lý ở V700.11/Z5.
 
 ## [V700.5] - 2026-11-15 (config split-brain root cause + canary verification)
 
@@ -202,11 +209,11 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 ## [V700.1] - 2026-11-15 (Fix triệt để "tự chuyển mode về NAA" + audit flash tools)
 
 ### Fix F1 deep — mode không còn bị revert về NAA (báo cáo người dùng, verified live 2 reboots)
-- *Tầng 1 — `api.cgi` persistence:* `case "$MODE:$TARGET_ID"` với nhánh số (`8)`, `9)`…) không bao giờ khớp ("naa:8") -> mọi switch trừ AirPlay rơi vào nhánh **xóa** `audio_mode` -> seed boot ghi lại `naa`. Đổi sang switch trên `$MODE` thô (alias + số), mọi mode hợp lệ đều persist (local/bt/dlna/roon/squeezelite/naa/airplay), cleanup chỉ cho mode không hợp lệ.
+- *Tầng 1 — `api.cgi` persistence:* `case "$MODE:$TARGET_ID"` với nhánh số (`8)`, `9)`…) không bao giờ khớp ("naa:8") → mọi switch trừ AirPlay rơi vào nhánh **xóa** `audio_mode` → seed boot ghi lại `naa`. Đổi sang switch trên `$MODE` thô (alias + số), mọi mode hợp lệ đều persist (local/bt/dlna/roon/squeezelite/naa/airplay), cleanup chỉ cho mode không hợp lệ.
 - *Tầng 1b — AirPlay remap:* vendor remap `TARGET_ID 5→1` trước persistence khiến pattern `*:5` chết — persistence giờ dựa trên MODE gốc nên không bị remap phá.
-- *Tầng 2 — Watchdog blanket-NAA:* `case 8|11) NAA_WANTED=1` tự khởi động NAA cả khi chủ máy chọn squeezelite (DB cũng là 11). DB=11 giờ phân engine theo `audio_mode`: naa -> NAA, squeezelite -> **tự start Squeezelite backend** (lần đầu có autostart path cho squeezelite).
-- *Tầng 3 — UI engine-truth AirPlay:* `get_work_mode` giờ nhận diện `audio_mode=airplay` + shairport-sync chạy -> báo đúng AirPlay (trước đây báo "local" do DB remap).
-- **Verified trên thiết bị thật (192.168.1.30):** chọn BT -> reboot -> vẫn BT, không NAA; chọn NAA -> reboot -> watchdog tự khôi phục NAA. Suite 19/19 PASS (test_fiio_work_mode 8/8 case).
+- *Tầng 2 — Watchdog blanket-NAA:* `case 8|11) NAA_WANTED=1` tự khởi động NAA cả khi chủ máy chọn squeezelite (DB cũng là 11). DB=11 giờ phân engine theo `audio_mode`: naa → NAA, squeezelite → **tự start Squeezelite backend** (lần đầu có autostart path cho squeezelite).
+- *Tầng 3 — UI engine-truth AirPlay:* `get_work_mode` giờ nhận diện `audio_mode=airplay` + shairport-sync chạy → báo đúng AirPlay (trước đây báo "local" do DB remap).
+- **Verified trên thiết bị thật (192.168.1.30):** chọn BT → reboot → vẫn BT, không NAA; chọn NAA → reboot → watchdog tự khôi phục NAA. Suite 19/19 PASS (test_fiio_work_mode 8/8 case).
 
 ### Audit flash tools — F2–F8 sửa toàn bộ, live flash thành công bằng tool đã audit
 - *F2:* xóa `src/api.cgi` trùng lệch (canonical duy nhất `src/www/cgi-bin/api.cgi`).
@@ -220,16 +227,16 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ## [V700.2] - 2026-11-15 (NAA chuẩn quốc tế audit + khóa cứng transport/DAC hot-swap)
 
-- *Audit protocol NAA v5 so với reference:* discovery XML (protocol=5/trigger=1), getdevices/getformats động (re-scan registry+ALSA mỗi query — hành vi stock networkaudiod), start validation (từ chối device không còn tồn tại), trigger 16B flow-control (`cmd=0, buffer_fill` — verified đang phát 384k/32, 0 xrun), teardown EPIPE/stall -> DISCOVERABLE. Kết luận: khớp chuẩn mà HQPlayer Desktop 5 yêu cầu — không đổi semantics đang đúng.
-- *Transport/DAC hot-swap khóa cứng:* chuỗi rút-cắm DAC đã có 3 lớp (dac-detect daemon registry 2s/atomic -> daemon re-scan per getformats -> watchdog restart receiver), giờ thêm lớp thứ 4 — **self-heal watchdog**: phát hiện daemon "sống nhưng điếc" (probe discovery localhost không thấy naa.log tăng, chỉ khi KHÔNG có session HQPlayer mở) -> tự restart NAA backend; kèm hồi sinh dac-detect daemon nếu chết. 6/6 unit test mới (tests/test_naa_selfheal.py), suite 21/22 file PASS (1 file là demo-noise có sẵn).
+- *Audit protocol NAA v5 so với reference:* discovery XML (protocol=5/trigger=1), getdevices/getformats động (re-scan registry+ALSA mỗi query — hành vi stock networkaudiod), start validation (từ chối device không còn tồn tại), trigger 16B flow-control (`cmd=0, buffer_fill` — verified đang phát 384k/32, 0 xrun), teardown EPIPE/stall → DISCOVERABLE. Kết luận: khớp chuẩn mà HQPlayer Desktop 5 yêu cầu — không đổi semantics đang đúng.
+- *Transport/DAC hot-swap khóa cứng:* chuỗi rút-cắm DAC đã có 3 lớp (dac-detect daemon registry 2s/atomic → daemon re-scan per getformats → watchdog restart receiver), giờ thêm lớp thứ 4 — **self-heal watchdog**: phát hiện daemon "sống nhưng điếc" (probe discovery localhost không thấy naa.log tăng, chỉ khi KHÔNG có session HQPlayer mở) → tự restart NAA backend; kèm hồi sinh dac-detect daemon nếu chết. 6/6 unit test mới (tests/test_naa_selfheal.py), suite 21/22 file PASS (1 file là demo-noise có sẵn).
 - *Bài học live:* guard phải đặt ĐẦU watchdog_cycle — 3 lối `return 0` sớm của path hotspot/Ethernet/WiFi-active từng khiến nó không bao giờ chạy trên device Ethernet-only.
 - *Rebuild:* zip md5 `0c93076d…`, rootfs `24b4b36f…`, rec_v700 `0acb0bad…` — fresh flash mang sẵn self-heal; thiết bị đang chạy cập nhật qua persistent copy (không cần flash lại).
 
 ## [V700.3] - 2026-11-15 (AirPlay session takeover + gộp 2 entry AirPlay + fix stub không bao giờ load)
 
-- *AirPlay session-aware arbitration:* macOS Sound picker chọn AirPlay ngoài web UI — trước đây audio_mode đứng im "naa" + naa-sr11d vẫn sống (UI báo NAA, 2 engine giành DAC gây nền không tĩnh). Giờ shairport-sync wire hook on-start/on-stop -> arbiter: airplay session start = audio_mode→airplay + DB=5 + STOP NAA backend (DAC exclusive); quay lại NAA = naa_start kill session cũ + audio_mode→naa. Verified live qua kmsg.
-- *Gộp 2 entry AirPlay thành 1:* entry vendor "FIIO SR11" (_raop, port 5000, nhận audio nhưng KHÔNG render) đã biến mất — nguyên nhân gốc: libnoavahi.so build dạng static-PIE bị loader uClibc từ chối âm thầm (LD_PRELOAD vô hiệu suốt từ trước, maps=0). Rebuild zig -shared -nostdlib + patch 2 byte .MIPS.abiflags (fp_abi FPXX, cpr size) khớp vendor -> stub interpose thật -> avahi_client_new=NULL -> vendor registration chết đúng failure path thiết kế. Entry còn lại rename về tên stock **"FIIO SR11"**.
-- *Live-deploy mount fix:* 5 script (arbiter, naa-backend, squeezelite-backend, dac-detect, airplay-detect-dac) thiếu trong danh sách per-file bind-mount /usr/local/bin của watchdog -> live updates không tới nơi từ trước đến giờ. Đã thêm.
+- *AirPlay session-aware arbitration:* macOS Sound picker chọn AirPlay ngoài web UI — trước đây audio_mode đứng im "naa" + naa-sr11d vẫn sống (UI báo NAA, 2 engine giành DAC gây nền không tĩnh). Giờ shairport-sync wire hook on-start/on-stop → arbiter: airplay session start = audio_mode→airplay + DB=5 + STOP NAA backend (DAC exclusive); quay lại NAA = naa_start kill session cũ + audio_mode→naa. Verified live qua kmsg.
+- *Gộp 2 entry AirPlay thành 1:* entry vendor "FIIO SR11" (_raop, port 5000, nhận audio nhưng KHÔNG render) đã biến mất — nguyên nhân gốc: libnoavahi.so build dạng static-PIE bị loader uClibc từ chối âm thầm (LD_PRELOAD vô hiệu suốt từ trước, maps=0). Rebuild zig -shared -nostdlib + patch 2 byte .MIPS.abiflags (fp_abi FPXX, cpr size) khớp vendor → stub interpose thật → avahi_client_new=NULL → vendor registration chết đúng failure path thiết kế. Entry còn lại rename về tên stock **"FIIO SR11"**.
+- *Live-deploy mount fix:* 5 script (arbiter, naa-backend, squeezelite-backend, dac-detect, airplay-detect-dac) thiếu trong danh sách per-file bind-mount /usr/local/bin của watchdog → live updates không tới nơi từ trước đến giờ. Đã thêm.
 - *Rebuild:* zip `f10501ab…` · rootfs `e5db3735…` · rec_v700 `168b1de8…`. Suite 21/22 PASS (1 demo-noise có sẵn).
 
 ## [V678.2] - 2026-10-26 (Tag chuẩn quốc tế + Wi-Fi đã lưu nhận diện)
@@ -247,7 +254,7 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 ## [V678] - 2026-10-26 (Community Release — gói OTA 1-file cho cộng đồng)
 - **Gói:** `FiiO_SR11_ZenStream_V678_Custom_OTA.zip` (61.1 MB · MD5 `5da7a104dca96825c0c8dfeb657d29e6` · SHA-256 `203407da35947548257c3d0c285f4984e769840733ba16f50df30efa43f59f5d`) — verify 100% chuỗi hash MD5+SHA-256 kép.
 - **Nền:** toàn bộ v1.7.7 + đợt sửa thực chiến cuối phiên (mô tả trong các mục dưới): escape JSON nhãn USB (sửa trạng thái web đứng im khi cắm ổ có LABEL), đồng bộ mode theo engine thật + tự heal DB, indexer nhạc thuần shell+sqlite3 (thiết bị KHÔNG có python — thư viện USB lần đầu chạy thật trên máy), overlay tmpfs `/media` + auto-hook cắm-ổ-tự-index, Wi-Fi connect nền + browser tự theo IP mới, LCD nhường màn hình khi đang phát, dọn alias IP hotspot sót, `verify_ota_zip.py` tự dò version dir.
-- **Cài đặt:** 1 file zip -> USB (FAT32/exFAT) -> cắm SR11 -> cập nhật như firmware gốc (đổi tên `SR11_update_v678.zip` nếu máy không nhận). Từ V640-custom có thể flash qua `tools/run_autonomous_lan_flash.py`.
+- **Cài đặt:** 1 file zip → USB (FAT32/exFAT) → cắm SR11 → cập nhật như firmware gốc (đổi tên `SR11_update_v678.zip` nếu máy không nhận). Từ V640-custom có thể flash qua `tools/run_autonomous_lan_flash.py`.
 - **An toàn hơn gốc:** bản cài mới **không** mở telnetd/ftpd** trừ khi** có flag `enable_debug`; web-auth (C5) mặc định TẮT, bật bằng `"web_auth": true`.
 - **Giới hạn đã biết:** chế độ Squeezelite/LMS báo lỗi trung thực vì firmware chưa kèm binary squeezelite; pending ở bản sau.
 
@@ -255,29 +262,29 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Khắc Phục Triệt Để Hotspot Cứu Hộ Không Truy Cập Được (Verified on Hardware 192.168.1.138)
 - *Chẩn đoán thật: máy phát SSID `FiiO-SR11-Setup` nhưng điện thoại không bao giờ được cấp IP.* Ba lỗi gốc chồng nhau:
-  1. **`pkill`/`pgrep` không tồn tại trong PATH của thiết bị** (busybox không tạo symlink, `/bin/busybox pkill` thậm chí không có applet) -> mọi lệnh dừng/kiểm tra tiến trình trong watchdog đều chết im lặng (RC 127): hostapd cũ không bị dừng, wpa_supplicant không nhường radio.
-  2. **dnsmasq stock của FiiO chiếm sẵn socket DHCP `0.0.0.0:67` từ lúc boot** -> dnsmasq rescue của mình thoát ngay với `Address already in use` (output bị nuốt vào `/dev/null`), còn nhánh fallback `udhcpd` cũng không chạy vì busybox không symlink applet vào PATH.
-  3. **Không kiểm chứng daemon còn sống sau khi start** -> script báo "Hotspot started" bất chấp DHCP server đã chết.
+  1. **`pkill`/`pgrep` không tồn tại trong PATH của thiết bị** (busybox không tạo symlink, `/bin/busybox pkill` thậm chí không có applet) → mọi lệnh dừng/kiểm tra tiến trình trong watchdog đều chết im lặng (RC 127): hostapd cũ không bị dừng, wpa_supplicant không nhường radio.
+  2. **dnsmasq stock của FiiO chiếm sẵn socket DHCP `0.0.0.0:67` từ lúc boot** → dnsmasq rescue của mình thoát ngay với `Address already in use` (output bị nuốt vào `/dev/null`), còn nhánh fallback `udhcpd` cũng không chạy vì busybox không symlink applet vào PATH.
+  3. **Không kiểm chứng daemon còn sống sau khi start** → script báo "Hotspot started" bất chấp DHCP server đã chết.
 - *Shim `pgrep`/`pkill` qua busybox-mod (multi-call binary có đủ applet):* chèn vào `fiio-platform.sh` (tự nguồn vào watchdog/api.cgi/apply-config) và 5 script gọi trực tiếp (`fiio-naa-backend.sh`, `fiio-bluetooth-init.sh`, `fiio-usb-mount.sh`, `fiio-sr11-display.sh`, `wifi-scan.sh`) — 48 call-site hồi sinh.
 - *Giải phóng socket :67 đúng chu kỳ:* `hotspot_start` dừng dnsmasq stock trước khi mở DHCP; `hotspot_stop` đợi 1 giây nhả socket rồi **khôi phục dnsmasq stock** (kèm log WARN nếu tái bind thất bại).
-- *Fallback DHCP 3 tầng có xác minh sống/chết:* dnsmasq -> `busybox-mod udhcpd` (gọi applet tường minh) -> `busybox udhcpd`; mỗi tầng `pgrep` xác nhận, hết tầng thì log cảnh báo trung thực thay vì báo lừa.
+- *Fallback DHCP 3 tầng có xác minh sống/chết:* dnsmasq → `busybox-mod udhcpd` (gọi applet tường minh) → `busybox udhcpd`; mỗi tầng `pgrep` xác nhận, hết tầng thì log cảnh báo trung thực thay vì báo lừa.
 - *Đảm bảo web UI qua hotspot:* `hotspot_start` tự dựng lại busybox httpd (80/8080) nếu đã chết.
 - **Kiểm chứng end-to-end trên máy thật:** hostapd AP-ENABLED + dnsmasq rescue giữ :67 + IP `10.0.0.10`/alias `192.168.237.1` + wpa_supplicant nhường radio; khi cắm lại LAN, watchdog tự tắt hotspot và trả dnsmasq stock (cổng 53/67 sống lại).
 
-### C5 — Xác Thực Người Dùng (finding cuối cùng của chuỗi audit v1.6.8 -> v1.7.7: ĐÃ TRIỂN KHAI, **mặc định TẮT theo quyết định chủ máy**)
+### C5 — Xác Thực Người Dùng (finding cuối cùng của chuỗi audit v1.6.8 → v1.7.7: ĐÃ TRIỂN KHAI, **mặc định TẮT theo quyết định chủ máy**)
 - *Chính sách cuối:* thiết bị 1 chủ trên LAN tin cậy — **không yêu cầu pass mặc định**. Toàn bộ cơ chế auth đã dựng và kiểm thử đầy đủ, chỉ bật khi chủ máy ghi `"web_auth": true` vào `fiio_config.json` (hoặc `FIIO_WEB_AUTH=1`). Khi tắt: mọi lệnh chạy thẳng; endpoint pair trả `auth_disabled` trung thực; không sinh file key.
-- *API key cho mọi action thay đổi trạng thái (mutating):* key 43 ký tự từ `/dev/urandom`, lưu `/usr/data/fiio/api_key` (chmod 600, sinh một lần tự động). Thiếu/sai key -> `401 auth_required`. Đọc key theo thứ tự: header `X-Fiio-Key` -> cookie `fiio_key` -> query `key`.
+- *API key cho mọi action thay đổi trạng thái (mutating):* key 43 ký tự từ `/dev/urandom`, lưu `/usr/data/fiio/api_key` (chmod 600, sinh một lần tự động). Thiếu/sai key → `401 auth_required`. Đọc key theo thứ tự: header `X-Fiio-Key` → cookie `fiio_key` → query `key`.
 - *Pairing bằng PIN hiển thị trên LCD mặt trước (chứng minh đang cầm máy):* `POST action=pair_begin` sinh PIN 6 số, TTL 5 phút, **in thẳng lên màn hình 7-đoạn dạng `[credential:ab53a0c7-d2af-4f00-a4ba-eeb8a2fc586f]`** — PIN không bao giờ đi qua HTTP. `POST action=pair&pin=...` đổi PIN lấy API key (Set-Cookie HttpOnly 1 năm).
-- *Chống dò:* sai 5 lần thì vô hiệu PIN; trần 20 lần thất bại/10 phút -> `429`; mọi lần pair thất bại đều tính vào trần.
+- *Chống dò:* sai 5 lần thì vô hiệu PIN; trần 20 lần thất bại/10 phút → `429`; mọi lần pair thất bại đều tính vào trần.
 - *Phạm vi đúng chuẩn CGI thật:* gate chỉ áp khi có `GATEWAY_INTERFACE`/`SERVER_SOFTWARE` (busybox httpd luôn set); CLI/test cục bộ giữ nguyên — nhất quán với trust boundary `run_privileged()` (M10).
 - *POST body merge:* busybox httpd không gộp POST body vào QUERY_STRING — gộp một lần ở đầu `api.cgi` (wifi_connect tái sử dụng `$POST_BODY`), sửa luôn lớp bug tiềm ẩn của mọi action POST gửi tham số trong body.
 - *Web UI 4 ngôn ngữ:* `api()` tự gắn key (header+query), bắt `auth_required` mở hộp thoại pairing; i18n mới `pair_*` cho EN/VI/ZH/RU.
 - *LCD daemon biết PIN:* `zs_displayd` vẽ đè mỗi 5s — thêm đọc `fiio_pairing_pin` (có kiểm tra hết hạn, ưu tiên cao nhất): PIN hiển thị bền vững, hết hạn tự trả UI thường. Build lại MIPS32r2 static, nạp và xác minh `[[credential:80ba8998-e8f7-42e5-88d3-acfdf171dd61]]` trên máy thật.
 
 ### Vòng Sửa Thứ Hai (audit thực chiến trên máy thật — WiFi chuyển mạng & LCD)
-- *LCD lỗi ký tự khi đang phát nhạc:* hai bộ vẽ (mq_ui của hãng + zs_displayd heartbeat 5s) giành nhau dòng 7-đoạn -> khung hình xen kẽ vỡ chữ. **Giải pháp:** zs_displayd nhường màn hình cho mq_ui trong lúc PLAYING (mặc định), chỉ vẽ đè nhãn idle (`NAA`/`LMS`/`SETUP`/PIN). Muốn hiện rate `384K` khi phát: thêm `"lcd_rate": true` vào fiio_config.json.
-- *IP giả 192.168.237.1:* alias `wlan0:1` của hotspot không bao giờ bị `ip addr flush` xóa (busybox không xóa address có label) -> wifi_status/mDNS báo IP sai, browser tưởng mất máy. **Giải pháp:** `hotspot_stop` xóa tường minh `10.0.0.10/24` + `192.168.237.1/24` + HUP avahi; watchdog tự quét address stale mỗi chu kỳ; mọi chỗ đọc IP wlan (watchdog + 3 site api.cgi) lọc bỏ IP hotspot/alias — chỉ tin IP client thật.
-- *Browser kẹt IP cũ sau khi nối Wi-Fi:* máy nhảy sang IP mới qua Wi-Fi, trang cũ poll lỗi "API unreachable". **Giải pháp:** UI nhận IP mới trong phản hồi connect -> toast + tự chuyển hướng `http://<IP-mới>/` sau 1.8s (i18n `netMoved` 4 ngôn ngữ).
+- *LCD lỗi ký tự khi đang phát nhạc:* hai bộ vẽ (mq_ui của hãng + zs_displayd heartbeat 5s) giành nhau dòng 7-đoạn → khung hình xen kẽ vỡ chữ. **Giải pháp:** zs_displayd nhường màn hình cho mq_ui trong lúc PLAYING (mặc định), chỉ vẽ đè nhãn idle (`NAA`/`LMS`/`SETUP`/PIN). Muốn hiện rate `384K` khi phát: thêm `"lcd_rate": true` vào fiio_config.json.
+- *IP giả 192.168.237.1:* alias `wlan0:1` của hotspot không bao giờ bị `ip addr flush` xóa (busybox không xóa address có label) → wifi_status/mDNS báo IP sai, browser tưởng mất máy. **Giải pháp:** `hotspot_stop` xóa tường minh `10.0.0.10/24` + `192.168.237.1/24` + HUP avahi; watchdog tự quét address stale mỗi chu kỳ; mọi chỗ đọc IP wlan (watchdog + 3 site api.cgi) lọc bỏ IP hotspot/alias — chỉ tin IP client thật.
+- *Browser kẹt IP cũ sau khi nối Wi-Fi:* máy nhảy sang IP mới qua Wi-Fi, trang cũ poll lỗi "API unreachable". **Giải pháp:** UI nhận IP mới trong phản hồi connect → toast + tự chuyển hướng `http://<IP-mới>/` sau 1.8s (i18n `netMoved` 4 ngôn ngữ).
 - *Audit độ mượt khi phát 384kHz (trên thiết bị thật):* xruns=0 · alsa_recoveries=0 · tcp_reconnects=0 · ring ổn định · thread streaming **SCHED_FIFO 80 + ghim CPU1** đang hoạt động đúng (lưu ý: kernel này không in dòng Rtprio trong /proc — kiểm bằng `chrt -p`) · socket buffer 8MB. Kết luận: pipeline phía máy đã tối ưu; nếu còn cảm giác chưa mượt, tinh chỉnh buffer phía HQPlayer (Network buffer / per-stream buffer) và ưu tiên đường Ethernet.
 
 ### Nhánh Sửa Kèm Theo (phát hiện khi deploy)
@@ -286,7 +293,7 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Kiểm Chứng
 - Suite: **141 test OK** (130 cũ + 11 test C5 mới, 1 skip môi trường) — bao gồm test gate 401/429, vòng đời PIN, hiển thị LCD PAIR/PIN và PIN hết hạn.
-- Thiết bị thật (192.168.1.138): pair_begin -> PIN lên LCD -> pair -> nhận key -> `clear_stream` thành công có key; không key thì 401; hotspot dây rút đầy đủ DHCP.
+- Thiết bị thật (192.168.1.138): pair_begin → PIN lên LCD → pair → nhận key → `clear_stream` thành công có key; không key thì 401; hotspot dây rút đầy đủ DHCP.
 
 ## [v1.7.6-v640] - 2026-10-25 (Anti-Dropout Streaming Hardening & Audio Pipeline Self-Recovery)
 
@@ -319,13 +326,13 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 ## [v1.7.5-v640] - 2026-10-25 (Residual Audit Hardening, Guaranteed XML Well-Formedness & Test Suite Isolation)
 
 ### Security & Protocol Hardening (Verified against SECURITY_AUDIT_V1.7.4.md)
-- *Fix R1 (LOW - Margin Bộ Đệm Phản Hồi XML & Bảo Đảm Thẻ Đóng Hợp Chuẩn):*
+- * Fix R1 (LOW - Margin Bộ Đệm Phản Hồi XML & Bảo Đảm Thẻ Đóng Hợp Chuẩn):*
   - Mở rộng kích thước bộ đệm `reply` từ 4096 lên 8192 bytes trong cả hai hàm phản hồi `getdevices` và `getformats`.
   - Điều chỉnh ngưỡng kiểm tra an toàn biên độ `if (offset + 1600 < (int)sizeof(reply) - 64)` trong `getdevices` và `if (offset + 128 < (int)sizeof(reply) - 64)` trong `getformats`. Ngay cả khi thiết bị có nhiều USB DAC hoặc tên cực dài, vòng lặp định dạng sẽ dừng trước vùng đệm đuôi 64 bytes được dự trữ riêng biệt.
   - Đảm bảo thẻ đóng `</operation></networkaudio>\n` luôn được gắn vào cuối tài liệu XML, loại bỏ 100% khả năng gửi tài liệu XML bị cắt cụt cho HQPlayer.
-- *Fix L-Item (Thoát Thuộc Tính XML Tên Thiết Bị Trong Gói Tin Discovery UDP):*
+- * Fix L-Item (Thoát Thuộc Tính XML Tên Thiết Bị Trong Gói Tin Discovery UDP):*
   - Áp dụng `xml_escape_attr(g_naa.name, esc_name, sizeof(esc_name))` cho tên daemon trong gói tin phản hồi phát hiện thiết bị qua UDP (`NAA_XML_DISCOVER`), chống vỡ thuộc tính `name="..."` nếu tên máy chứa các ký tự đặc biệt như dấu ngoặc kép, dấu và (`&`) hoặc dấu so sánh.
-- *Củng Cố Test Suite Hóa Đơn Lập & Chống Race Condition Socket:*
+- * Củng Cố Test Suite Hóa Đơn Lập & Chống Race Condition Socket:*
   - Cải tiến hàm `_connect_naa()` trong bộ kiểm thử `test_dac_detect.py` khởi tạo lại socket mới trên mỗi chu kỳ retry, tuân thủ đúng chuẩn POSIX/BSD socket trên macOS và Linux.
   - Loại bỏ việc xóa nhị phân dùng chung `HOST_BIN` trong `tearDownClass` của `test_naa_sr11d_protocol.py`, đảm bảo tính độc lập và khả năng chạy song song mượt mà của toàn bộ 128 bài test (128/128 green).
 
@@ -334,18 +341,18 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 ## [v1.7.4-v640] - 2026-10-25 (Complete System Hardening, XML Injection Elimination & NAND Wear Protection)
 
 ### Security & System Hardening (Verified against SECURITY_AUDIT_V1.7.3.md)
-- *Fix M3 (Chống Injection Thuộc Tính XML Trên Daemon NAA):*
+- * Fix M3 (Chống Injection Thuộc Tính XML Trên Daemon NAA):*
   - Bổ sung hàm tiện ích `xml_escape_attr()` trong `naa_control.c` thoát an toàn các ký tự đặc biệt (`&`, `<`, `>`, `"`, `'`).
   - Áp dụng lọc an toàn cho toàn bộ tên thiết bị và mô tả USB DAC (`device_id`, `description`) khi trả về phản hồi `getdevices` và `getformats`, ngăn chặn nguy cơ vỡ cú pháp XML hoặc inject thẻ lạ từ tên USB DAC độc hại.
-- *Fix M2 (Kiểm Soát Biên Độ Tràn Bộ Đệm snprintf):*
+- * Fix M2 (Kiểm Soát Biên Độ Tràn Bộ Đệm snprintf):*
   - Bổ sung kiểm tra dung lượng khả dụng của mảng `reply[4096]` trước mỗi lần nối chuỗi định dạng XML trong `getdevices` và `getformats`, đảm bảo an toàn tuyệt đối ngay cả khi có số lượng lớn thiết bị và định dạng âm thanh.
-- *Fix M7 (Bảo Toàn Dịch Vụ mDNS Avahi Khi Cài Mới OTA):*
+- * Fix M7 (Bảo Toàn Dịch Vụ mDNS Avahi Khi Cài Mới OTA):*
   - Trước khi mount overlay `tmpfs` đè lên `/etc/avahi/services`, tự động sao chép (`cp -n`) các file dịch vụ mDNS gốc (`.service`) từ phân vùng rootfs sang phân vùng lưu trữ `/usr/data/fiio/avahi_services/`.
   - Ngăn ngừa tình trạng mất nhận diện mDNS (AirPlay / MPD) khi thiết bị khởi động sau bản cài đặt OTA sạch.
-- *Fix M8 (Bảo Vệ Bộ Nhớ Flash NAND & Chống Bão Restart Hotplug):*
+- * Fix M8 (Bảo Vệ Bộ Nhớ Flash NAND & Chống Bão Restart Hotplug):*
   - *Chống ghi thừa Flash NAND:* Bổ sung cơ chế so sánh nhị phân `cmp -s` trước khi ghi đè các file cấu hình hệ thống (`fiio_config.json`, `mpd.conf`, `asound.conf`) vào phân vùng flash `/usr/data/fiio/config/`, kéo dài tối đa tuổi thọ chip nhớ NAND flash.
   - *Chống bão tiến trình (Rate-Limiting):* Thêm `StartLimitIntervalSec=10` và `StartLimitBurst=3` vào dịch vụ `fiio-audio-reconfigure.service`, ngăn chặn vòng lặp khởi động lại liên tục khi người dùng cắm rút cáp USB DAC chập chờn.
-- *Fix M9 & M10 (Thắt Chặt CORS Origin & Fail-Closed Privilege Escalation):*
+- * Fix M9 & M10 (Thắt Chặt CORS Origin & Fail-Closed Privilege Escalation):*
   - Khóa chặt danh sách Origin cho phép: chỉ chấp nhận Origin trùng khớp chính xác với host hoặc địa chỉ IP của thiết bị; loại bỏ việc tự động tin cậy `localhost` tùy ý trong môi trường production nhằm chống tấn công quét cổng LAN qua trình duyệt.
   - Sửa hàm `run_privileged()` theo nguyên tắc an toàn *Fail-Closed*: từ chối thực thi khi không có đủ thẩm quyền thay vì thực thi lệnh với quyền hạn thông thường.
 
@@ -377,7 +384,7 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Frontend & Build Hardening (Verified against SECURITY_AUDIT_V1.7.2.md)
 - * Fix H5 (DOM XSS Elimination):* Bổ sung hàm lọc ký tự an toàn `escapeHtml(str)` và bọc toàn bộ 7 điểm chèn dữ liệu không tin cậy trong giao diện Web `index.html` (danh sách Wi-Fi SSID, bảng bài hát Album, bảng bài hát Nghệ sĩ, thông tin bài hát Thư viện nhạc, thẻ nhạc Hi-Res).
-- *Fix M5 (Build Flag Hardening cho Target Host):* Bổ sung đầy đủ `-fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wformat -Wformat-security` cho target `host:` trong `src/naa-sr11d/Makefile`.
+- * Fix M5 (Build Flag Hardening cho Target Host):* Bổ sung đầy đủ `-fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wformat -Wformat-security` cho target `host:` trong `src/naa-sr11d/Makefile`.
 
 ---
 
@@ -396,10 +403,10 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Security & Hardening (Verified against SECURITY_AUDIT.md)
 - **Vá 100% Lỗ Hổng Bảo Mật Toàn Diện (Critical & High):**
-  - *Fix C1 (RCE qua `wifi_connect`):* Xóa bỏ hoàn toàn việc nối chuỗi `QS` vào script Python trong `api.cgi`. Đọc an toàn qua `os.environ.get('QUERY_STRING')` và stdin, loại trừ nguy cơ chiếm quyền root từ xa.
-  - *Fix C2 (SQL Injection):* Áp dụng cơ chế whitelist số nguyên nghiêm ngặt cho toàn bộ biến `$LIMIT`, `$OFFSET`, `$TRACK_ID`, `$ID` và lọc ký tự an toàn cho `$LETTER` trong tất cả các API (`music`, `albums`, `artists`, `search`, `songs`, `favorites`, `recent`, `song_detail`, `play_track`).
-  - *Fix C3 (Đọc File Tùy Ý với Quyền Root):* Bổ sung cơ chế Path Confinement `is_safe_audio_path()` cho các endpoint `stream`, `browse_folder`, `cover`, khóa cứng phạm vi truy cập trong các thư mục nhạc hợp lệ (`/media`, `/var/lib/mpd/music`, `/tmp/udisk*`, `/var/www/html/covers`).
-  - *Fix C4 (Gỡ Backdoor Shell Không Mật Khẩu):* Sửa kịch bản nạp OTA `build_custom_v640_ota.py` sử dụng `-l /bin/login` cho `telnetd`, yêu cầu xác thực đầy đủ thay vì drop trực tiếp vào shell root.
+  - * Fix C1 (RCE qua `wifi_connect`):* Xóa bỏ hoàn toàn việc nối chuỗi `QS` vào script Python trong `api.cgi`. Đọc an toàn qua `os.environ.get('QUERY_STRING')` và stdin, loại trừ nguy cơ chiếm quyền root từ xa.
+  - * Fix C2 (SQL Injection):* Áp dụng cơ chế whitelist số nguyên nghiêm ngặt cho toàn bộ biến `$LIMIT`, `$OFFSET`, `$TRACK_ID`, `$ID` và lọc ký tự an toàn cho `$LETTER` trong tất cả các API (`music`, `albums`, `artists`, `search`, `songs`, `favorites`, `recent`, `song_detail`, `play_track`).
+  - * Fix C3 (Đọc File Tùy Ý với Quyền Root):* Bổ sung cơ chế Path Confinement `is_safe_audio_path()` cho các endpoint `stream`, `browse_folder`, `cover`, khóa cứng phạm vi truy cập trong các thư mục nhạc hợp lệ (`/media`, `/var/lib/mpd/music`, `/tmp/udisk*`, `/var/www/html/covers`).
+  - * Fix C4 (Gỡ Backdoor Shell Không Mật Khẩu):* Sửa kịch bản nạp OTA `build_custom_v640_ota.py` sử dụng `-l /bin/login` cho `telnetd`, yêu cầu xác thực đầy đủ thay vì drop trực tiếp vào shell root.
   - * Fix H2 & H8 (Chống DoS & Race Condition NAA):*
     - Dời thời điểm chiếm quyền âm thanh `naa_acquire_audio_ownership()` ra sau khi xác thực handshake hoàn tất.
     - Cài đặt timeout socket 10 giây (`SO_RCVTIMEO` và `SO_SNDTIMEO`) để giải phóng socket/thread bị treo.
@@ -411,7 +418,7 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
   - * Fix H4 (POST & CSRF Protection):* Bổ sung `set_work_mode` và `audio_settings` vào danh sách bắt buộc POST và kiểm tra CSRF token trong `api.cgi`.
   - * Fix H6 (Khắc Phục Rule Udev Rút Ổ Cứng USB):* Viết lại rule udev kiểm tra `TEST!="/run/systemd/system"` và thực thi dọn dẹp phân vùng/đồng bộ cơ sở dữ liệu `remove` vô điều kiện trên nền tảng embedded không có systemd.
   - * Fix H9 (Bảo Vệ RAM Khỏi Decompression Bomb):* Giới hạn `Image.MAX_IMAGE_PIXELS = 10000000` trong `fiio-cover-extract.py` ngăn ngừa tràn RAM (OOM) khi đọc ảnh bìa USB độ phân giải quá cao.
-  - *Fix M1, M4, M5 (POSIX Signal Safety & Build Hardening):*
+  - * Fix M1, M4, M5 (POSIX Signal Safety & Build Hardening):*
     - Sử dụng `_exit(0)` và ghi trực tiếp `write()` an toàn trong signal handler của daemon C.
     - Bổ sung cờ bảo vệ `-fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wformat -Wformat-security` trong Makefile.
 
@@ -942,12 +949,12 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Khác Phục "Không Thể Hiển Thị NAA Trên LCD"
 - *Bằng Chứng Từ Phân Tích Nhị Phân `mq_ui` Gốc (MIPS32r2):*
-  - Bảng token hiển thị 7 ký tự tại `0x1AB470` (` LOCAL `/` DLNA  `/` ROON  `/`AIRPLAY`/`  MIX  `/`  BT   `) được **index theo WORK_MODE** và truyền thẳng vào hàm render `0x41bdf0` -> `lcd_draw(0x41a8dc)` — không phải đối chiếu token với mảng icon in sẵn.
+  - Bảng token hiển thị 7 ký tự tại `0x1AB470` (` LOCAL `/` DLNA  `/` ROON  `/`AIRPLAY`/`  MIX  `/`  BT   `) được **index theo WORK_MODE** và truyền thẳng vào hàm render `0x41bdf0` → `lcd_draw(0x41a8dc)` — không phải đối chiếu token với mảng icon in sẵn.
   - Hàm font per-character `0x419bec` dùng jump table 61 entry (`0x4846B0`, ASCII 0x2D..0x69) — **'N' có case thật tại `0x419e58`, 'A' tại `0x41a2c8`** (cùng lớp với 'M'/'X' của nhãn MIX gốc). Dòng nguồn trên LCD là trường alphanumeric 7 ký tự (cơ chế hiển thị `FW M089`, `OTA Y/N`, ` IP    `).
   - Kết luận cũ "VA Segmented LCD không có phân đoạn NAA" trong tài liệu là **không chính xác** — đã đính chính WALKTHROUGH.
 - *Công Cụ Mới:*
-  - `tools/patch_mq_ui_naa.py`: patch tái lập được `"  MIX  " -> "  NAA  "` (8 byte cùng độ dài, bảo toàn ELF, từ chối patch nhầm layout).
-  - `tools/deploy_lcd_naa_patch.py`: triển khai live không flash — upload FTP -> `mount --bind` đè `/usr/bin/mq_ui` -> khởi động lại mq_ui (supervisor tự respawn) -> LCD hiển thị `  NAA  ` khi WORK_MODE=11. Có `--rollback` 1 lệnh.
+  - `tools/patch_mq_ui_naa.py`: patch tái lập được `"  MIX  " → "  NAA  "` (8 byte cùng độ dài, bảo toàn ELF, từ chối patch nhầm layout).
+  - `tools/deploy_lcd_naa_patch.py`: triển khai live không flash — upload FTP → `mount --bind` đè `/usr/bin/mq_ui` → khởi động lại mq_ui (supervisor tự respawn) → LCD hiển thị `  NAA  ` khi WORK_MODE=11. Có `--rollback` 1 lệnh.
 
 
 ## [v1.7.8-v640] - 2026-10-25 (Web-to-LCD Mode Sync & Direct LCD Draw Tool)
@@ -959,9 +966,9 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 - *Công Cụ Mới:*
   - `tools/lcd_label.c` + prebuilt `tools/lcd_label-mipsel` (static 44KB): vẽ text tùy ý lên LCD từ shell.
   - Đã kiểm chứng trực tiếp trên phần cứng: vẽ ` WEBUI `, ` NAA `, `AIRPLAY` thành công.
-- *Đồng Bộ Web -> LCD (api.cgi `set_work_mode`):*
+- *Đồng Bộ Web → LCD (api.cgi `set_work_mode`):*
   - Khi đổi mode từ Web UI/API, api.cgi **burst-draw nhãn mode mới** (` LOCAL `/` BT `/` DLNA `/`AIRPLAY`/` ROON `/` NAA `/` LMS `) trong ~5 giây (16 frame × 300ms) — mq_ui định kỳ vẽ lại màn chính nên vẽ đơn sẽ bị đè; burst đảm bảo người dùng luôn thấy tín hiệu đổi mode, sau đó mq_ui tiếp tục màn hình thường của nó.
-  - Đã kiểm chứng trên thiết bị: đổi mode qua HTTP -> LCD hiện đúng nhãn mode mới.
+  - Đã kiểm chứng trên thiết bị: đổi mode qua HTTP → LCD hiện đúng nhãn mode mới.
 - *Persistence Mở Rộng:*
   - Watchdog self-healing giờ bind-mount lại **cả api.cgi patch** sau mỗi reboot (cùng với mq_ui NAA patch).
 
@@ -971,13 +978,13 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 - *PIN Trên LCD + Session Token:*
   - Khi `/usr/data/fiio/auth/enabled` tồn tại: mọi action (trừ `auth_status`/`auth_login`) yêu cầu token hợp lệ (Cookie `zsauth=` hoặc header `X-ZS-Auth`), sai thì trả `401 auth_required`.
   - Lần đầu 401: PIN 7 ký tự (A-P, sinh từ /dev/urandom, lưu `/usr/data/fiio/auth/pin` mode 600) được **burst-draw lên LCD mặt trước ~60s** — chủ máy nhìn màn hình nhập, kẻ tấn công từ xa không đọc được.
-  - Đăng nhập đúng PIN -> session token 32-hex (tmpfs `/dev/shm/fiio_auth_sessions`, TTL 7 ngày, tự hết hạn; reboot tự dọn). Rate-limit 5 lần sai/60s.
-  - Web UI: `window.fetch` interceptor — gặp 401 hiện prompt nhập PIN -> `auth_login` -> lưu localStorage -> retry tự động.
+  - Đăng nhập đúng PIN → session token 32-hex (tmpfs `/dev/shm/fiio_auth_sessions`, TTL 7 ngày, tự hết hạn; reboot tự dọn). Rate-limit 5 lần sai/60s.
+  - Web UI: `window.fetch` interceptor — gặp 401 hiện prompt nhập PIN → `auth_login` → lưu localStorage → retry tự động.
   - Thoát/escape-hatch: xóa `/usr/data/fiio/auth/enabled` để tắt auth (ghi rõ docs). First-boot: `fiio_init.sh` tự bật auth + sinh PIN trên thiết bị flash OTA mới.
 - *Kiểm chứng live trên thiết bị (192.168.1.73):* không token→401 , PIN sai→bad_pin , PIN đúng→token , token hợp lệ→200 , token rác→401 . Bộ test mở rộng 6 case mới trong `tests/test_api_security.py` (133 test tổng, tất cả PASS).
 
 ### NAA LCD Patch Bake Vào OTA
-- `build_custom_v640_ota.py`: thêm bước `patch_mq_ui_naa()` — tự vá `"  MIX  " -> "  NAA  "` trong `extracted_rootfs/usr/bin/mq_ui` (idempotent, fail-closed: lỗi vá sẽ hủy build).
+- `build_custom_v640_ota.py`: thêm bước `patch_mq_ui_naa()` — tự vá `"  MIX  " → "  NAA  "` trong `extracted_rootfs/usr/bin/mq_ui` (idempotent, fail-closed: lỗi vá sẽ hủy build).
 - OTA mới (60.95MB) chứa trọn: mq_ui NAA + api.cgi auth + index.html auth + `lcd_label` tại `/usr/bin` + first-boot auth init. Round-trip verify: 78/78 SHA-256, bóc ra kiểm từng file khớp 100%.
 - Watchdog self-healing trên thiết bị hiện tại vẫn giữ vai trò dự phòng cho bản đã flash cũ.
 
@@ -993,8 +1000,8 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Daemon Hiển Thị Thông Minh Cho Chế Độ Custom
 - *`src/zs-displayd/zs_displayd.c` + prebuilt `tools/zs_displayd-mipsel` (static MIPS, 54KB):*
-  - `audio_mode=naa`: đang stream -> hiển thị **tần số thật đang phát** (`384K`, `176K4`, `44K1`... từ `/dev/shm/fiio/naa-status.json`); rảnh -> `  NAA  `
-  - `audio_mode=squeezelite` -> `  LMS  `
+  - `audio_mode=naa`: đang stream → hiển thị **tần số thật đang phát** (`384K`, `176K4`, `44K1`... từ `/dev/shm/fiio/naa-status.json`); rảnh → `  NAA  `
+  - `audio_mode=squeezelite` → `  LMS  `
   - **Chế độ vendor (Local/AirPlay/Roon/DLNA/BT): im lặng tuyệt đối** — mq_ui giữ nguyên UX gốc và menu núm xoay
   - Chính sách vẽ chung sống với mq_ui: vẽ ngay khi đổi trạng thái + heartbeat 5s (mq_ui chỉ vẽ lại theo sự kiện)
   - Đường path env-overridable cho test harness (`ZS_AIP_DEV`, `ZS_NAA_STATUS`, `ZS_AUDIO_MODE`), mode `--once` để debug
@@ -1005,11 +1012,11 @@ Nhóm fix theo `AUDIT_2026-11-21.md` Phần B (batch 2 sau commit `0e68958`). Su
 
 ### Song Ngữ EN (Mặc Định) / VI
 - *Engine i18n runtime:* 437 mục từ điển VI→EN + 23 luật regex cho chuỗi động (template literals), dịch toàn bộ DOM qua TreeWalker + MutationObserver (toast/list render tự dịch), attribute title/placeholder, và chặn `confirm()`/`prompt()`.
-- *Nút gọn cố định góc phải:* VI ⇄  EN; lựa chọn lưu localStorage (`zs_lang`), **mặc định English** lần đầu.
+- *Nút gọn cố định góc phải:*  VI ⇄  EN; lựa chọn lưu localStorage (`zs_lang`), **mặc định English** lần đầu.
 - Nguồn HTML vẫn là VI (ngôn ngữ dev) — engine dịch sang EN khi tải; chuyển về VI hiển thị nguyên bản.
 - Chuỗi chưa có trong từ điển sẽ hiển thị VI (fallback an toàn).
 
 ### Loại Bỏ Hoàn Toàn Điều Khiển HDMI (SR11 Không Có HDMI)
-- Xóa: nav "Cổng Xuất & HDMI" -> "Cổng Xuất"; pill Digital Out HDMI; section 6.4 Pure Audio HDMI (ẩn); section 8 "HDMI Engine" block + btnOut-hdmi; hàm JS `setHdmiMode()`; `hdmi_mode` trong config model & payload lưu.
+- Xóa: nav "Cổng Xuất & HDMI" → "Cổng Xuất"; pill Digital Out HDMI; section 6.4 Pure Audio HDMI (ẩn); section 8 "HDMI Engine" block + btnOut-hdmi; hàm JS `setHdmiMode()`; `hdmi_mode` trong config model & payload lưu.
 - API `set_hdmi_mode` phía sau vẫn giữ (có guard sẵn `HAS_HDMI_AUDIO != true` từ v1.7.4).
 - Kiểm chứng: 0 phần tử HDMI nhìn thấy trong trang đã deploy; JS validate 2/2 block OK bằng `node --check`.

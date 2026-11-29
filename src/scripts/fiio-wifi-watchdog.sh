@@ -911,14 +911,38 @@ watchdog_cycle() {
     fi
     if [ -n "$USB_HOOK_DEV" ]; then
         USB_HOOK_KEY="$SHM_DIR/fiio_usb_hooked_$(basename "$USB_HOOK_DEV")"
+        DO_USB_HOOK=0
+        NOW_EPOCH=$(date +%s 2>/dev/null || echo 0)
         if [ ! -f "$USB_HOOK_KEY" ]; then
-            touch "$USB_HOOK_KEY" 2>/dev/null || true
+            DO_USB_HOOK=1
+        elif ! grep -qs ' /media/MUSIK ' /proc/mounts 2>/dev/null; then
+            # Retry mount if drive wasn't ready at boot (up to 4 retries, 15s apart)
+            if ! pgrep -f 'fiio-usb-mount.sh' >/dev/null 2>&1; then
+                PREV_INFO=$(cat "$USB_HOOK_KEY" 2>/dev/null || echo "0 0")
+                PREV_TS=${PREV_INFO%% *}
+                PREV_TRY=${PREV_INFO##* }
+                [ "$PREV_TS" = "$PREV_TRY" ] && PREV_TRY=0
+                ELAPSED=$(( ${NOW_EPOCH:-0} - ${PREV_TS:-0} ))
+                if [ "$ELAPSED" -ge 15 ] && [ "${PREV_TRY:-0}" -lt 4 ]; then
+                    DO_USB_HOOK=1
+                fi
+            fi
+        fi
+        if [ "$DO_USB_HOOK" -eq 1 ]; then
+            NEXT_TRY=0
+            if [ -f "$USB_HOOK_KEY" ]; then
+                PREV_INFO=$(cat "$USB_HOOK_KEY" 2>/dev/null || echo "0 0")
+                PREV_TRY=${PREV_INFO##* }
+                [ -z "$PREV_TRY" ] || [ "$PREV_TRY" = "${PREV_INFO%% *}" ] && PREV_TRY=0
+                NEXT_TRY=$((PREV_TRY + 1))
+            fi
+            echo "${NOW_EPOCH:-0} $NEXT_TRY" > "$USB_HOOK_KEY" 2>/dev/null || true
             USB_HOOK_BIN=""
             for ub in /usr/data/fiio/scripts/fiio-usb-mount.sh /usr/local/bin/fiio-usb-mount.sh; do
                 [ -x "$ub" ] && USB_HOOK_BIN="$ub" && break
             done
             if [ -n "$USB_HOOK_BIN" ]; then
-                log_msg "USB auto-hook: starting library mount/index for $USB_HOOK_DEV"
+                log_msg "USB auto-hook: starting library mount/index for $USB_HOOK_DEV (attempt $((NEXT_TRY + 1)))"
                 "$USB_HOOK_BIN" add "$(basename "$USB_HOOK_DEV")" >/dev/null 2>&1 &
             fi
         fi

@@ -217,13 +217,18 @@ if [ "${COUNT:-0}" -gt 0 ] 2>/dev/null; then
         printf '%s' "$COUNTS_STR" > "$(dirname "$DB_PATH")/counts.cache" 2>/dev/null || true
         rm -f /dev/shm/counts.cache /tmp/counts.cache /usr/data/fiio/counts.cache 2>/dev/null || true
     fi
-    case "$DB_PATH" in
-        "$MUSIC_DIR"*)
-            if [ -d "$(dirname "$FLASH_DB_LINK")" ] || mkdir -p "$(dirname "$FLASH_DB_LINK")" 2>/dev/null; then
-                ln -snf "$DB_PATH" "$FLASH_DB_LINK" 2>/dev/null || true
-            fi
-            ;;
-    esac
+    # Avoid replacing /usr/data/fiio/db/song.db with a USB symlink that crash-loops mq_ui on USB-less boot
+    if [ "$FLASH_DB_LINK" != "/usr/data/fiio/db/song.db" ]; then
+        case "$DB_PATH" in
+            "$MUSIC_DIR"*)
+                if [ -d "$(dirname "$FLASH_DB_LINK")" ] || mkdir -p "$(dirname "$FLASH_DB_LINK")" 2>/dev/null; then
+                    ln -snf "$DB_PATH" "$FLASH_DB_LINK" 2>/dev/null || true
+                fi
+                ;;
+        esac
+    else
+        [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
+    fi
     log "indexed $COUNT tracks from $MUSIC_DIR into $DB_PATH (atomic swap done)"
 else
     log "no tracks found — keeping previous library intact"
