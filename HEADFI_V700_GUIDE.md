@@ -2,7 +2,7 @@
 
 > **Ultra-Simple Goal:** Download **1 single file** (`SR11_update_v700.zip`), copy it to a USB drive, plug it into your FiiO SR11, press Confirm — **Done in ~2 minutes!** No PC tools, no web flashing, no command line required.
 
- **Quick Jump:** [ English Complete Guide](#-english--complete-head-fi-guide) · [ Hướng dẫn Tiếng Việt (Chi tiết cho người mới)](#-tiếng-việt--hướng-dẫn-chi-tiết-cho-người-dùng) · [ Head-Fi Forum BBCode](#-head-fi-forum-post-template-bbcode)
+**Quick Jump:** [English Complete Guide](#english--complete-head-fi-guide) | [Hướng dẫn Tiếng Việt](#tiếng-việt--hướng-dẫn-chi-tiết-cho-người-dùng) | [Head-Fi Forum BBCode](#head-fi-forum-post-template-bbcode)
 
 ---
 
@@ -10,11 +10,11 @@
 
 ### 1. About This Project
 
-**FiiO SR11 ZenStream V700** is a community-engineered audiophile custom firmware for the **FiiO SR11** (Ingenic X2000 Dual-Core MIPS32r2 @ 1.2 GHz).  
+**FiiO SR11 ZenStream V700** is a community-engineered audiophile custom firmware for the **FiiO SR11** (Ingenic X2000 Dual-Core MIPS32r2 @ 1.2 GHz).
 Built directly on FiiO's official platform while keeping 100% compatibility with FiiO stock rollback, V700 unlocks true **HQPlayer 5 NAA (up to PCM 768kHz / Direct SDM DSD512)**, fixes **Roon Ready USB DAC routing**, upgrades **AirPlay 2 (`shairport-sync 4.3.4`)** with a **single clean AirPlay entry**, adds **Two-Way Knob ↔ Web UI Mode Sync**, **stream-triggered Bluetooth 5.0 Sink**, **auto-indexing USB Music Library**, and **RAM-only logging** to prevent flash wear — all packaged into a single safe **1-File USB Update**.
 
-- **Official Community Download Page (Firmware Only — Safe & Clean):**  
-   **[`letulong/Fiio-SR11-HeadFI` Releases (`V700`)](https://github.com/letulong/Fiio-SR11-HeadFI/releases)**
+- **Official Community Download Page (Firmware Only — Safe & Clean):**
+  **[`letulong/Fiio-SR11-HeadFI` Releases (`V700`)](https://github.com/letulong/Fiio-SR11-HeadFI/releases)**
 
 ---
 
@@ -25,9 +25,9 @@ Built directly on FiiO's official platform while keeping 100% compatibility with
 | **Firmware Version** | **`V700`** (Unified Release — `2026-11-29`) |
 | **USB Installer Filename** | **`SR11_update_v700.zip`** *(ready for USB plug-and-update — do NOT unzip!)* |
 | **Identical OTA Filename** | `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` *(exact same bytes & MD5)* |
-| **File Size** | `74,491,427` bytes (`71.04 MB`) |
-| **MD5** | `2bf98712e99ae2613583a0ce470d8417` |
-| **SHA-256** | `2dcf1933d1a331eae250ad75a495afa6fa00c5d91a6fe6ad8713cf2cc4811a42` |
+| **File Size** | `74,491,084` bytes (`71.04 MB`) |
+| **MD5** | `0406d4806cf6ff4466423277e2aca86d` |
+| **SHA-256** | `4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010` |
 | **Supported Hardware** | All **FiiO SR11** units running Stock `V630` / `V640` or earlier Custom builds |
 
 > **Why `SR11_update_v700.zip`?** FiiO SR11's built-in USB updater specifically scans for a zip ending in `v<version>.zip` (like `SR11_update_v700.zip`). Downloading **`SR11_update_v700.zip`** directly lets you copy-and-plug with zero renaming!
@@ -43,22 +43,22 @@ Optional checksum verification before copying to USB:
 
 | Feature | Stock FiiO Firmware | ZenStream V700 |
 | :--- | :--- | :--- |
-| **Installation Method** | USB 1-file update |  **USB 1-file update ONLY** (`SR11_update_v700.zip`) — simple & safe |
-| **HQPlayer 5 NAA** |  Not included |  Native `naa-sr11d` (`UDP/TCP 43210`), PCM `44.1–768kHz / 32-bit`, DSD64–DSD512 Native (`DSD_U32_BE`) & DoP, auto-reconnect, works even when DAC is plugged in later |
-| **Roon Ready (RAAT)** |  `FiiO SR11` |  Full RAAT preserved (`mq_player` + `libroon.so`), proper USB DAC `OUT_DEV` routing, clean RAAT shutdown when switching to NAA |
-| **AirPlay 2** |  Legacy AirPlay 1 only (`FIIO SR11`, port 5000) |  **`shairport-sync 4.3.4` + `nqptp 1.2.4`** (`FIIO SR11 AirPlay`, port `5050`) + `libnoavahi.so` (`NAN2008+FP64A`) silencing the legacy port-5000 ghost — **only 1 clean AirPlay device** |
-| **Two-Way Knob ↔ Web UI Sync** |  Separate |  **Parallel 2-way sync:** turning the front rotary knob / IR remote updates Web UI & audio engines; switching mode in Web UI updates front LCD (`NAA` / `ROON` / `AIRPLAY` / `BT` / `DLNA` / `LOCAL`) |
-| **Bluetooth 5.0 Sink** | Basic |  Stream-triggered A2DP Sink (`N118 v2`) — wakes automatically when BT plays, never interrupts active NAA/AirPlay, restores previous mode on disconnect |
-| **USB Music Library** | Plain folder browse |  Auto-indexes FLAC/DSD/MP3/WAV with real tags & cover art (`zs_tags`), Album/Artist/Hi-Res views, full library search |
-| **Web Control Panel** | Minimal |  Dark Gold Web UI (`http://sr11.local`), 4 languages (EN/VI/ZH/RU), 7 themes, output selector (`USB DAC` / `Coax` / `Opt` / `Coax+Opt`), real-time Bit-Perfect Signal Path inspector |
-| **Wi-Fi Loss Protection** | Unreachable |  Rescue Hotspot `FiiO-SR11-Setup` (`10.0.0.10`) with DHCP after 20s offline |
-| **Flash Safety & Security** | Telnet/FTP open by default |  Logs kept in RAM `tmpfs` (zero SPI NAND wear); Telnet/FTP **disabled by default**; optional Web Auth with LCD PIN |
+| **Installation Method** | USB 1-file update | **USB 1-file update ONLY** (`SR11_update_v700.zip`) — simple & safe |
+| **HQPlayer 5 NAA** | No - Not included | Native `naa-sr11d` (`UDP/TCP 43210`), PCM `44.1–768kHz / 32-bit`, DSD64–DSD512 Native (`DSD_U32_BE`) & DoP, auto-reconnect, works even when DAC is plugged in later |
+| **Roon Ready (RAAT)** | `FiiO SR11` | Full RAAT preserved (`mq_player` + `libroon.so`), proper USB DAC `OUT_DEV` routing, clean RAAT shutdown when switching to NAA |
+| **AirPlay 2** | Note: Legacy AirPlay 1 only (`FIIO SR11`, port 5000) | **`shairport-sync 4.3.4` + `nqptp 1.2.4`** (`FIIO SR11 AirPlay`, port `5050`) + `libnoavahi.so` (`NAN2008+FP64A`) silencing the legacy port-5000 ghost — **only 1 clean AirPlay device** |
+| **Two-Way Knob ↔ Web UI Sync** | No - Separate | **Parallel 2-way sync:** turning the front rotary knob / IR remote updates Web UI & audio engines; switching mode in Web UI updates front LCD (`NAA` / `ROON` / `AIRPLAY` / `BT` / `DLNA` / `LOCAL`) |
+| **Bluetooth 5.0 Sink** | Basic | Stream-triggered A2DP Sink (`N118 v2`) — wakes automatically when BT plays, never interrupts active NAA/AirPlay, restores previous mode on disconnect |
+| **USB Music Library** | Plain folder browse | Auto-indexes FLAC/DSD/MP3/WAV with real tags & cover art (`zs_tags`), Album/Artist/Hi-Res views, full library search |
+| **Web Control Panel** | Minimal | Dark Gold Web UI (`http://sr11.local`), 4 languages (EN/VI/ZH/RU), 7 themes, output selector (`USB DAC` / `Coax` / `Opt` / `Coax+Opt`), real-time Bit-Perfect Signal Path inspector |
+| **Wi-Fi Loss Protection** | Unreachable | Rescue Hotspot `FiiO-SR11-Setup` (`10.0.0.10`) with DHCP after 20s offline |
+| **Flash Safety & Security** | Telnet/FTP open by default | Logs kept in RAM `tmpfs` (zero SPI NAND wear); Telnet/FTP **disabled by default**; optional Web Auth with LCD PIN |
 
 ---
 
 ### 4. Step-by-Step: How to Custom Update via USB (Only Supported End-User Method)
 
-> **IMPORTANT:** Firmware updates **must be done via USB** (do **not** try to upload firmware through the Web UI). This protects your SR11 using FiiO's native bootloader recovery check.
+> Note: **IMPORTANT:** Firmware updates **must be done via USB** (do **not** try to upload firmware through the Web UI). This protects your SR11 using FiiO's native bootloader recovery check.
 
 1. **Download 1 file:** Grab **`SR11_update_v700.zip`** from [`Fiio-SR11-HeadFI` Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
 2. **Prepare a USB stick:**
@@ -117,11 +117,11 @@ You can return to 100% stock FiiO firmware at any time:
 
 ### 1. Giới thiệu về Firmware FiiO SR11 ZenStream V700
 
-**FiiO SR11 ZenStream V700** là bản Firmware Audiophile chuyên sâu dành riêng cho đầu phát **FiiO SR11** (Ingenic X2000 Dual-Core MIPS32r2).  
+**FiiO SR11 ZenStream V700** là bản Firmware Audiophile chuyên sâu dành riêng cho đầu phát **FiiO SR11** (Ingenic X2000 Dual-Core MIPS32r2).
 **Triết lý thiết kế:** **Người không rành công nghệ (Low-tech) chỉ cần tải đúng 1 file về chép vào USB → cắm vào máy SR11 → bấm xác nhận → dùng ngay**, đồng thời vẫn có thể quay về Firmware gốc của hãng bất cứ lúc nào cũng chỉ bằng 1 file USB.
 
-* **Trang tải Firmware chính thức cho cộng đồng (chỉ file cài đặt gọn sạch, không rối code):**  
-   **[`letulong/Fiio-SR11-HeadFI` Releases (`V700`)](https://github.com/letulong/Fiio-SR11-HeadFI/releases)**
+* **Trang tải Firmware chính thức cho cộng đồng (chỉ file cài đặt gọn sạch, không rối code):**
+  **[`letulong/Fiio-SR11-HeadFI` Releases (`V700`)](https://github.com/letulong/Fiio-SR11-HeadFI/releases)**
 
 ---
 
@@ -132,9 +132,9 @@ You can return to 100% stock FiiO firmware at any time:
 | **Phiên bản thống nhất** | **`V700`** (`2026-11-29`) |
 | **Tên file chép thẳng vào USB** | **`SR11_update_v700.zip`** *(tải về chép thẳng — KHÔNG giải nén, KHÔNG cần đổi tên)* |
 | **File gốc tương đương** | `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` *(cùng 1 nội dung & MD5)* |
-| **Dung lượng** | `74,491,427` bytes (`71.04 MB`) |
-| **MD5** | `2bf98712e99ae2613583a0ce470d8417` |
-| **SHA-256** | `2dcf1933d1a331eae250ad75a495afa6fa00c5d91a6fe6ad8713cf2cc4811a42` |
+| **Dung lượng** | `74,491,084` bytes (`71.04 MB`) |
+| **MD5** | `0406d4806cf6ff4466423277e2aca86d` |
+| **SHA-256** | `4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010` |
 | **Nền máy hỗ trợ** | Mọi máy **FiiO SR11** đang chạy FW gốc `V630` / `V640` hoặc bản Custom cũ hơn |
 
 Kiểm tra nhanh mã MD5 (nếu muốn chắc chắn tải không bị lỗi):
@@ -147,21 +147,21 @@ Kiểm tra nhanh mã MD5 (nếu muốn chắc chắn tải không bị lỗi):
 
 | Hạng mục | Firmware gốc FiiO | ZenStream V700 |
 | :--- | :--- | :--- |
-| **Cách cài đặt** | Cắm USB 1 file |  **Bắt buộc cài qua USB 1 file (`SR11_update_v700.zip`)** — an toàn tuyệt đối |
-| **HQPlayer 5 NAA** |  Không có |  Engine bản địa `naa-sr11d`: PCM `44.1–768kHz / 32-bit`, DSD64–DSD512 Native (`DSD_U32_BE`) & DoP, tự hồi phục, cắm DAC sau vẫn nhận |
-| **Roon Ready (RAAT)** |  Có sẵn |  Giữ nguyên RAAT (`FiiO SR11`), chuẩn hóa ngõ xuất USB DAC (`OUT_DEV`), ngắt RAAT sạch khi chuyển sang NAA |
-| **AirPlay 2** |  Chỉ có AirPlay 1 cũ (`FIIO SR11` cổng 5000) |  Nâng cấp **`shairport-sync 4.3.4` + `nqptp 1.2.4`** (`FIIO SR11 AirPlay` cổng `5050`) + `libnoavahi.so` (`NAN2008+FP64A`) triệt tiêu bản cũ — **chỉ hiện 1 tên AirPlay chuẩn duy nhất** |
-| **Đồng bộ 2 chiều Núm vặn ↔ Web** |  Lệch nhau |  **Đồng bộ song song:** vặn núm/remote → Web UI & engine đổi theo; bấm trên Web UI → màn hình LCD cập nhật (`NAA` / `ROON` / `AIRPLAY` / `BT` / `DLNA` / `LOCAL`) |
-| **Bluetooth 5.0 Sink** | Cơ bản |  A2DP Sink tự kích hoạt khi có nhạc tới, không giật DAC khi đang nghe NAA/AirPlay, ngắt BT tự trả về mode cũ |
-| **Thư viện nhạc USB** | Duyệt thư mục thô |  Cắm USB nhạc là tự quét tag & ảnh bìa (`zs_tags` fix ID3v2.2/2.3/2.4 + FLAC), duyệt Album / Nghệ sĩ / Hi-Res, tìm kiếm tức thì |
-| **Giao diện Web điều khiển** | Tối giản |  Web UI **`http://sr11.local`** hỗ trợ 4 ngôn ngữ (VI/EN/ZH/RU), 7 giao diện, chọn ngõ USB/Coax/Opt, soi Signal Path bit-perfect |
-| **Chống mất mạng & Bền Flash** | Mất Wi-Fi phải tìm IP |  Mất mạng >20s tự phát Wi-Fi cứu hộ `FiiO-SR11-Setup` (`10.0.0.10`); log chạy trên RAM `tmpfs` không mòn flash; Telnet/FTP khóa mặc định |
+| **Cách cài đặt** | Cắm USB 1 file | **Bắt buộc cài qua USB 1 file (`SR11_update_v700.zip`)** — an toàn tuyệt đối |
+| **HQPlayer 5 NAA** | No - Không có | Engine bản địa `naa-sr11d`: PCM `44.1–768kHz / 32-bit`, DSD64–DSD512 Native (`DSD_U32_BE`) & DoP, tự hồi phục, cắm DAC sau vẫn nhận |
+| **Roon Ready (RAAT)** | Có sẵn | Giữ nguyên RAAT (`FiiO SR11`), chuẩn hóa ngõ xuất USB DAC (`OUT_DEV`), ngắt RAAT sạch khi chuyển sang NAA |
+| **AirPlay 2** | Note: Chỉ có AirPlay 1 cũ (`FIIO SR11` cổng 5000) | Nâng cấp **`shairport-sync 4.3.4` + `nqptp 1.2.4`** (`FIIO SR11 AirPlay` cổng `5050`) + `libnoavahi.so` (`NAN2008+FP64A`) triệt tiêu bản cũ — **chỉ hiện 1 tên AirPlay chuẩn duy nhất** |
+| **Đồng bộ 2 chiều Núm vặn ↔ Web** | No - Lệch nhau | **Đồng bộ song song:** vặn núm/remote → Web UI & engine đổi theo; bấm trên Web UI → màn hình LCD cập nhật (`NAA` / `ROON` / `AIRPLAY` / `BT` / `DLNA` / `LOCAL`) |
+| **Bluetooth 5.0 Sink** | Cơ bản | A2DP Sink tự kích hoạt khi có nhạc tới, không giật DAC khi đang nghe NAA/AirPlay, ngắt BT tự trả về mode cũ |
+| **Thư viện nhạc USB** | Duyệt thư mục thô | Cắm USB nhạc là tự quét tag & ảnh bìa (`zs_tags` fix ID3v2.2/2.3/2.4 + FLAC), duyệt Album / Nghệ sĩ / Hi-Res, tìm kiếm tức thì |
+| **Giao diện Web điều khiển** | Tối giản | Web UI **`http://sr11.local`** hỗ trợ 4 ngôn ngữ (VI/EN/ZH/RU), 7 giao diện, chọn ngõ USB/Coax/Opt, soi Signal Path bit-perfect |
+| **Chống mất mạng & Bền Flash** | Mất Wi-Fi phải tìm IP | Mất mạng >20s tự phát Wi-Fi cứu hộ `FiiO-SR11-Setup` (`10.0.0.10`); log chạy trên RAM `tmpfs` không mòn flash; Telnet/FTP khóa mặc định |
 
 ---
 
 ### 4. Hướng dẫn chi tiết cách Update Firmware V700 qua USB (Dành cho mọi người dùng)
 
-> **LƯU Ý BẮT BUỘC:** **Không** nạp Firmware qua Web UI. Luôn dùng **USB** để máy kiểm tra toàn vẹn MD5 bằng bootloader chuẩn của FiiO, an toàn tuyệt đối.
+> Note: **LƯU Ý BẮT BUỘC:** **Không** nạp Firmware qua Web UI. Luôn dùng **USB** để máy kiểm tra toàn vẹn MD5 bằng bootloader chuẩn của FiiO, an toàn tuyệt đối.
 
 1. **Tải đúng 1 file:** Tải **`SR11_update_v700.zip`** tại [`Fiio-SR11-HeadFI` Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
 2. **Chép vào USB:**
@@ -205,9 +205,9 @@ Here is the unified [B]V700 Custom Firmware[/B] for the [B]FiiO SR11[/B] (Ingeni
 [SIZE=4][B]Download & Checksum Verification (V700)[/B][/SIZE]
 [LIST]
 [*][B]Community Download Page (Firmware Only):[/B] [URL='https://github.com/letulong/Fiio-SR11-HeadFI/releases']letulong/Fiio-SR11-HeadFI Releases[/URL]
-[*][B]Filename (Ready for USB):[/B] [ICODE]SR11_update_v700.zip[/ICODE] (71.04 MB / 74,491,427 bytes)
-[*][B]MD5:[/B] [ICODE]2bf98712e99ae2613583a0ce470d8417[/ICODE]
-[*][B]SHA-256:[/B] [ICODE]2dcf1933d1a331eae250ad75a495afa6fa00c5d91a6fe6ad8713cf2cc4811a42[/ICODE]
+[*][B]Filename (Ready for USB):[/B] [ICODE]SR11_update_v700.zip[/ICODE] (71.04 MB / 74,491,084 bytes)
+[*][B]MD5:[/B] [ICODE]0406d4806cf6ff4466423277e2aca86d[/ICODE]
+[*][B]SHA-256:[/B] [ICODE]4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010[/ICODE]
 [/LIST]
 
 [SIZE=4][B]What V700 Brings to FiiO SR11[/B][/SIZE]

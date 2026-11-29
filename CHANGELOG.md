@@ -5,17 +5,19 @@ Toàn bộ lịch sử phát triển, tối ưu hệ thống, sửa lỗi và b�
 
 ---
 
-## [V700] - 2026-11-29 (V700 Community Release — Two-Way Knob/Web Sync + Single AirPlay 2 Fix + Verify-Then-Erase Flash)
+## [V700] - 2026-11-29 (V700 Community Release — Two-Way Knob/Web Sync + Single AirPlay 2 Fix + Exclusive BT/Mode Routing)
 
-OTA Zip: [`FiiO_SR11_ZenStream_V700_Custom_OTA.zip`](FiiO_SR11_ZenStream_V700_Custom_OTA.zip) (`74,491,427` bytes · MD5 `2bf98712e99ae2613583a0ce470d8417` · SHA-256 `2dcf1933d1a331eae250ad75a495afa6fa00c5d91a6fe6ad8713cf2cc4811a42`) · Host suite: **192 passed, 1 skipped** (`193` tests).
+OTA Zip: [`FiiO_SR11_ZenStream_V700_Custom_OTA.zip`](FiiO_SR11_ZenStream_V700_Custom_OTA.zip) (`74,491,084` bytes · MD5 `0406d4806cf6ff4466423277e2aca86d` · SHA-256 `4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010`) · Host suite: **192 passed, 1 skipped** (`193` tests).
 
 - **Two-Way Parallel Mode Sync (Physical Knob / Remote `mq_ui` ↔ Web UI `api.cgi`):**
   - Added `sync_knob_mode()` in `src/scripts/fiio-wifi-watchdog.sh` with a **1-second fast mode-sync poll** inside `watchdog_daemon()`: detects physical knob / button / IR remote `SYSCONFIG.WORK_MODE` changes within ~1s, defers cleanly during `:5050` AirPlay streams without poisoning `.watchdog_last_db_wm` (so deferred transitions apply immediately once AirPlay stops), mirrors `log_msg()` to `/dev/shm/fiio/watchdog.log`, preserves Web-UI AirPlay remap (`DB_WM=1 + audio_mode=airplay`), and switches the exclusive backend (`naa`, `roon`, `airplay`, `bt`, `dlna`, `local`) cleanly.
-  - Hardened `src/www/cgi-bin/api.cgi` & `src/scripts/fiio-naa-backend.sh`: atomic `.mode_apply_busy` lock set under `MODE_LOCK` *before* bumping `.mode_apply_gen` and spawning background `zs_apply_mode` (preventing pre-DB race / double `naa:start`), sequence-owned `EXIT` cleanup, single `mq_player` restart dedup, and `fiio_naa_start.lock` + old-monitor cleanup inside `start_naa()`.
+  - Hardened `src/www/cgi-bin/api.cgi` & `src/scripts/fiio-naa-backend.sh`: atomic `.mode_apply_busy` lock set under `MODE_LOCK` *before* bumping `.mode_apply_gen` and spawning background `zs_apply_mode` (preventing pre-DB race / double `naa:start`), sequence-owned `EXIT` cleanup, single `mq_player` IPC ownership (waits up to `1.5s` for `mq_ui` respawn; `cleanup_mq_player_shim()` avoids duplicating `mq_player` when `mq_ui` is alive), and `fiio_naa_start.lock` + stale monitor cleanup inside `start_naa()`.
   - Added regression suite `tests/test_knob_mode_sync.py`.
-- **Single Clean AirPlay 2 Endpoint (`libnoavahi.so` `NAN2008 + FP64A` ABI Fix):**
-  - Rebuilt `src/airplay/libnoavahi.so` (`17050c0b319469e0b41e2c95b5cf0f38`) targeting MIPS32r2 glibc **NAN2008 + FP64A** (`e_flags=0x70001407`, `PT_MIPS_ABIFLAGS cpr1=2, fp_abi=6`) matching `mq_player`.
-  - Fixed glibc `ld.so` `LD_PRELOAD` rejection so `mq_player`'s legacy embedded Shairport 1.1.2 (`A43ED3C346A0@FIIO SR11`, port `5000`) is silenced at Avahi registration, leaving **`FIIO SR11 AirPlay`** (`shairport-sync 4.3.4`, port `5050`) as the sole AirPlay receiver alongside **`FiiO SR11`** (Roon Ready RAAT) and **`FiiO SR11 NAA`** (HQPlayer 5).
+- **Single Clean AirPlay 2 Endpoint (`libnoavahi.so` `NAN2008 + FP64A` ABI Fix + Watchdog Self-Heal):**
+  - Rebuilt `src/airplay/libnoavahi.so` (`17050c0b319469e0b41e2c95b5cf0f38`) targeting MIPS32r2 glibc **NAN2008 + FP64A** (`e_flags=0x70001407`, `PT_MIPS_ABIFLAGS cpr1=2, fp_abi=6`) matching `mq_player` so `mq_player`'s legacy Shairport 1.1.2 (`A43ED3C346A0@FIIO SR11`, port `5000`) is blocked at Avahi registration.
+  - Hardened section `6c` AirPlay self-heal in `fiio-wifi-watchdog.sh`: verifies both `_raop._tcp` and `_airplay._tcp` mDNS advertisements, recovers both `shairport-sync` (`4.3.4`, port `5050`) and `avahi-publish-service` if `mq_ui` clears published services during a mode switch, and preserves colons in `deviceid=XX:XX:XX:XX:XX:XX` so macOS merges `_raop._tcp` and `_airplay._tcp` into a single **`FIIO SR11 AirPlay`** speaker.
+- **Exclusive Bluetooth 5.0 Sink Ownership (`mq_player` vs `bluealsa-aplay`):**
+  - Removed watchdog's competing `bluealsa-aplay` loop (`6c-3`) and ensured stray `bluealsa-aplay` processes are stopped so `mq_player` owns `org.bluealsa` PCM + `hw:1,0` exclusively when switching to Bluetooth mode (`WORK_MODE=2`) without ALSA `snd_pcm_hw_params failed!`.
 - **Verified Live Hardware & Pipeline Fixes Included in V700:**
   - Live-tested on FiiO SR11 (`192.168.1.32`) with USB DAC (`OUT_DEV=3`): Roon Ready RAAT bit-perfect playback, HQPlayer 5 NAA PCM 384kHz/`S32_LE` & Direct SDM (`DSD_U32_BE`), AirPlay 2 single-endpoint mDNS, BT A2DP stream arbitration (`N118 v2`), `zs_tags` parser & ASAN memory-safety fixes, and `naa-sr11d` self-pipe graceful shutdown (`N116`).
   - Built & verified via `build_v700_ota.py` + `tools/verify_ota_zip.py` (`88/88` MD5, `89/89` SHA-256) and autonomous verify-then-erase recovery flasher (`tools/make_recovery_v700.py` + `tools/autonomous_flash_v700.py`).

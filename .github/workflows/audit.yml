@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ! grep -R --line-number -E 'src/(cgi-bin|daemon)/|/daemon/audiophile_daemon\.sh|http://\{host\}/cgi-bin/api\.cgi' install.sh src README.md WALKTHROUGH.md
+          ! grep -R --line-number -E 'src/(cgi-bin|daemon)/|/daemon/audiophile_daemon\.sh|http://\{host\}/cgi-bin/api\.cgi' install.sh src README.md docs/WALKTHROUGH.md
 
       - name: Install test dependencies
         shell: bash

@@ -757,65 +757,15 @@ watchdog_cycle() {
         log_msg "mq_player dedup done - $(pidof mq_player | wc -w) instance(s) remain"
     fi
 
-    # 6c-3. Bluetooth stack care (N118 v3, 29/11): the auto mode-steal of
-    #       v1/v2 caused HQPlayer-start races (owner: "NAA LỖI KẸT KO CHƠI
-    #       ĐC" — the watchdog stopped NAA mid-setup when a BT stream event
-    #       fired first). Final design: NO automatic mode switching at all.
-    #       Bluetooth playback = select BT mode in the UI; this block only
-    #       guarantees the pieces that make BT WORK once selected:
-    #       - bluealsa daemon & bluealsa-aplay listener always up, pointed at
-    #         the canonical registry DAC (restarted on DAC hot-swap)
-    #       - stuck A2DP transport self-heal (non-blocking, rate-limited, and
-    #         skipped when NAA/AirPlay legitimately holds the DAC)
-    if [ -x /usr/bin/bluealsa ] && [ -x /usr/bin/bluealsa-aplay ]; then
-        BT_OUT="plughw:0,0"
-        for reg_path in "$DAC_REGISTRY_PATH" /run/fiio/dac.json /dev/shm/fiio/dac.json /tmp/fiio/dac.json; do
-            if [ -n "$reg_path" ] && [ -r "$reg_path" ] && grep -q '"present"[[:space:]]*:[[:space:]]*true' "$reg_path" 2>/dev/null; then
-                REG_DEV=$(grep -o '"alsa_device": *"[^"]*"' "$reg_path" 2>/dev/null | head -n1 | sed 's/.*"\(hw:[^"]*\)"/\1/')
-                [ -n "$REG_DEV" ] && BT_OUT="plughw:${REG_DEV#hw:}"
-                break
-            fi
-        done
-        if ! pidof bluealsa >/dev/null 2>&1; then
-            setsid bluealsa -S --device=hci0 --profile=a2dp-sink -p hfp-ag --codec=ldac --ldac-abr --ldac-quality=standard >/tmp/bluealsa.log 2>&1 </dev/null &
-            log_msg "BT: bluealsa daemon started"
-        fi
-        BT_OUT_FILE="$SHM_DIR/fiio_bt_out_dev"
-        PREV_BT_OUT=$(cat "$BT_OUT_FILE" 2>/dev/null || echo "")
-        if [ -n "$PREV_BT_OUT" ] && [ "$PREV_BT_OUT" != "$BT_OUT" ] && pidof bluealsa-aplay >/dev/null 2>&1; then
-            killall bluealsa-aplay 2>/dev/null || true
-            log_msg "BT: DAC changed ($PREV_BT_OUT -> $BT_OUT) — restarting bluealsa-aplay"
-        fi
-        if ! pidof bluealsa-aplay >/dev/null 2>&1 && pidof bluealsa >/dev/null 2>&1; then
-            printf '%s' "$BT_OUT" > "$BT_OUT_FILE" 2>/dev/null || true
-            setsid bluealsa-aplay -D "$BT_OUT" 00:00:00:00:00:00 >/tmp/bap.log 2>&1 </dev/null &
-            log_msg "BT: bluealsa-aplay listener started -> $BT_OUT"
-        fi
-        # Only self-heal "Couldn't open PCM" if no other audio engine legitimately owns the DAC
-        DAC_HELD_BY_OTHER=0
-        if netstat -tn 2>/dev/null | grep -qE "(:43210|:5050)[[:space:]].*ESTABLISHED"; then
-            DAC_HELD_BY_OTHER=1
-        fi
-        if [ "$DAC_HELD_BY_OTHER" -eq 0 ] && pidof bluealsa-aplay >/dev/null 2>&1 && \
-           tail -n 4 /tmp/bap.log 2>/dev/null | grep -q "Couldn't open PCM"; then
-            BT_HEAL_TS_FILE="$SHM_DIR/fiio_bt_heal_ts"
-            BT_NOW=$(date +%s)
-            BT_LAST=$(cat "$BT_HEAL_TS_FILE" 2>/dev/null || echo 0)
-            case "$BT_LAST" in ''|*[!0-9]*) BT_LAST=0 ;; esac
-            if [ $((BT_NOW - BT_LAST)) -ge 30 ]; then
-                echo "$BT_NOW" > "$BT_HEAL_TS_FILE" 2>/dev/null || true
-                log_msg "BT self-heal: A2DP transport stuck-busy — restarting bluealsa stack (async)"
-                (
-                    killall bluealsa-aplay 2>/dev/null || true
-                    killall bluealsa 2>/dev/null || true
-                    sleep 2
-                    setsid bluealsa -S --device=hci0 --profile=a2dp-sink -p hfp-ag --codec=ldac --ldac-abr --ldac-quality=standard >/tmp/bluealsa.log 2>&1 </dev/null &
-                    sleep 2
-                    printf '%s' "$BT_OUT" > "$BT_OUT_FILE" 2>/dev/null || true
-                    setsid bluealsa-aplay -D "$BT_OUT" 00:00:00:00:00:00 >/tmp/bap.log 2>&1 </dev/null &
-                ) >/dev/null 2>&1 &
-            fi
-        fi
+    # 6c-3. Bluetooth stack ownership: mq_player natively launches brcm_patchram_plus,
+    #       bluetoothd, and bluealsa in WORK_MODE=2 (BTSINK) and reads the
+    #       org.bluealsa PCM directly into ALSA hw:1,0. Running a separate
+    #       bluealsa-aplay in watchdog steals org.bluealsa PCM while mq_player
+    #       already holds hw:1,0 (deadlocking BT with snd_pcm_hw_params failed).
+    #       Ensure no stray bluealsa-aplay competes with mq_player's BT sink.
+    if pidof bluealsa-aplay >/dev/null 2>&1; then
+        killall bluealsa-aplay 2>/dev/null || true
+        log_msg "BT: stopped conflicting bluealsa-aplay so mq_player owns A2DP PCM"
     fi
 
     # 6d. Re-apply system tuning EVERY cycle (2026-11-15 failover audit):
@@ -877,15 +827,21 @@ watchdog_cycle() {
             killall avahi-publish-service 2>/dev/null
             sleep 1
         fi
-        if ! pidof shairport-sync >/dev/null 2>&1; then
+        if ! pidof shairport-sync >/dev/null 2>&1 || ! ps 2>/dev/null | grep -v grep | grep -q "_raop._tcp"; then
             # Orphaned avahi-publish-service children outlive their dead parent
             # and keep advertising ghost ports — flush them before restart.
-            killall avahi-publish-service 2>/dev/null
+            # Also handles mq_ui running "killall -9 avahi-publish-service" on
+            # mode switch, which otherwise kills _raop._tcp while shairport-sync
+            # stays alive and leaves macOS showing a duplicate ghost picker entry.
+            killall shairport-sync 2>/dev/null || true
+            killall avahi-publish-service 2>/dev/null || true
+            sleep 0.2
             # alsa_min.conf: the vendor alsa.conf path is retired (3.3.9-era);
             # the minimal conf defines pcm.!default + pcm.plughw (needed: the
             # "plughw:C,D" name is a conf definition, NOT a builtin) with the
             # integer-safe linear rate converter.
             ALSA_CONFIG_PATH=/usr/data/etc/alsa_min.conf setsid /usr/data/bin/shairport-sync >/tmp/aps.log 2>&1 </dev/null &
+            sleep 0.3
             log_msg "Self-heal: shairport-sync 4.3.4 (AirPlay 2 receiver) started"
         fi
         # External _airplay._tcp advertisement (macOS AirPlay 2 pickers browse
@@ -897,11 +853,13 @@ watchdog_cycle() {
         AP_MAC=$(cat /sys/class/net/eth1/address 2>/dev/null \
                  || cat /sys/class/net/wlan0/address 2>/dev/null \
                  || echo "00:00:00:00:00:00")
-        # Z5: the deviceid TXT must match shairport-sync's own _raop._tcp
-        # format — 12 hex chars, NO colons — or macOS pickers show two
-        # separate entries instead of grouping one receiver.
-        AP_MAC=$(echo "$AP_MAC" | tr -d ':' | tr 'a-f' 'A-F')
+        # Apple AirPlay / macOS Sequoia requires colon-separated uppercase MAC
+        # (XX:XX:XX:XX:XX:XX) in _airplay._tcp deviceid= TXT to merge cleanly
+        # with shairport-sync's 12-hex-no-colon _raop._tcp instance name into
+        # ONE single Sound Picker entry. Stripping colons broke merging on macOS.
+        AP_MAC=$(echo "$AP_MAC" | tr 'a-f' 'A-F')
         if pidof shairport-sync >/dev/null 2>&1 \
+           && ps 2>/dev/null | grep -v grep | grep -q "_raop._tcp" \
            && ! ps 2>/dev/null | grep -v grep | grep -q "_airplay._tcp"; then
             # Z5: publish the DISTINCT receiver name (never the vendor name
             # "FIIO SR11") so the _airplay._tcp and _raop._tcp records merge

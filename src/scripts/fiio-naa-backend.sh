@@ -73,9 +73,10 @@ cleanup_mq_player_shim() {
     [ -L /usr/data/fiio/db/song.db ] && rm -f /usr/data/fiio/db/song.db 2>/dev/null || true
 
     # Keep vendor mq_player running in WORK_MODE=11 (MIX) idle state.
-    # In mode 11, mq_player services /dev/input/event0 (rotary knob encoder),
-    # /dev/input/event1 (buttons), and POSIX IPC with mq_ui without holding ALSA.
-    if ! pgrep -x "mq_player" >/dev/null 2>&1; then
+    # When mq_ui is alive it owns mq_player's lifecycle and POSIX mqueue IPC:
+    # never spawn a competing mq_player copy that would race mq_ui or get
+    # killed by watchdog dedup, breaking knob mode switches (e.g. NAA -> BT).
+    if ! pgrep -x "mq_player" >/dev/null 2>&1 && ! pidof mq_ui >/dev/null 2>&1; then
         /usr/bin/mq_player >/dev/null 2>&1 &
     fi
 }

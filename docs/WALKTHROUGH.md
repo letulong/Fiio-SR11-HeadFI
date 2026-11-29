@@ -2,21 +2,21 @@
 ## FiiO SR11 ZenStream Edition - Custom Firmware V700 (11/2026)
 
 <p align="center">
-  <a href="WALKTHROUGH.md"><b> Tiếng Việt</b></a> •
-  <a href="WALKTHROUGH_EN.md"> English</a> •
-  <a href="WALKTHROUGH_ZH.md"> 简体中文</a>
+  <a href="WALKTHROUGH.md"><b>Tiếng Việt</b></a> |
+  <a href="WALKTHROUGH_EN.md">English</a> |
+  <a href="WALKTHROUGH_ZH.md">简体中文</a>
 </p>
 
 ---
 
 ### TRẠNG THÁI V700 (11/2026) — THAM CHIẾU NHANH
 
-- **Bản build:** V700 (29/11/2026, `build_v700_ota.py`, base stock v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `2bf98712e99ae2613583a0ce470d8417`). Golden NAA daemon: `tools/naa-sr11d-golden` md5 `3f57efc60d726b2817e3be38c6018903`.
-- **Streaming modes (đồng bộ 2 chiều Núm vặn ↔ Web UI):** NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, đơn tên **"FIIO SR11 AirPlay"** cổng `5050` nhờ `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink · Local USB · DLNA · LMS/Squeezelite wrapper (cần tự chép binary nếu dùng). Xem hướng dẫn cộng đồng chi tiết tại [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md).
+- **Bản build:** V700 (29/11/2026, `build_v700_ota.py`, base stock v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `0406d4806cf6ff4466423277e2aca86d`). Golden NAA daemon: `tools/naa-sr11d-golden` md5 `3f57efc60d726b2817e3be38c6018903`.
+- **Streaming modes (đồng bộ 2 chiều Núm vặn ↔ Web UI):** NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, đơn tên **"FIIO SR11 AirPlay"** cổng `5050` nhờ `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink · Local USB · DLNA · LMS/Squeezelite wrapper (cần tự chép binary nếu dùng). Xem hướng dẫn cộng đồng chi tiết tại [HEADFI_V700_GUIDE.md](../HEADFI_V700_GUIDE.md).
 - **DSD native:** HQPlayer Direct SDM phát qua `DSD_U32_BE` (word rate = DSD rate / 32); DoP giữ nguyên đường PCM. Thiết bị không có DSD thì daemon từ chối rõ ràng, không "start OK" nói dối.
 - **Bảo mật:** telnet/FTP mặc định TẮT (bật qua flag `enable_debug` — xem Phần 7). Web API vẫn no-auth theo thiết kế cho LAN tin cậy.
 - **Chẩn đoán mode switch:** UI poll engine-truth tối đa 8s sau khi chuyển mode; engine không lên → báo lỗi + xem `/usr/data/fiio/log` / `naa.log`. `naa-status.json` có field `output_device` cho biết đang phát qua device nào.
-- **Audit:** `AUDIT_2026-11-21.md` (Parts A–D) + checklist tick trong file đó; suite host 156 test, clean-checkout build tái lập được.
+- **Kiểm thử:** Bộ kiểm thử host chạy trực tiếp qua `python3 -m unittest discover -s tests -p "test_*.py"`, clean-checkout build tái lập được.
 
 ---
 
@@ -34,7 +34,7 @@ Thiết bị **FiiO SR11** được trang bị các giao tiếp phần cứng ca
 
 ### PHẦN 2: HƯỚNG DẪN NẠP FIRMWARE V700 (CHỈ QUA USB — AN TOÀN TUYỆT ĐỐI)
 
-> **LƯU Ý QUAN TRỌNG:** Không nạp firmware qua giao diện Web UI hay LAN thủ công. Người dùng **bắt buộc dùng USB 1 file** để bootloader FiiO kiểm tra toàn vẹn MD5 tự động trước khi ghi flash.
+> Note: **LƯU Ý QUAN TRỌNG:** Không nạp firmware qua giao diện Web UI hay LAN thủ công. Người dùng **bắt buộc dùng USB 1 file** để bootloader FiiO kiểm tra toàn vẹn MD5 tự động trước khi ghi flash.
 
 1. Tải đúng 1 tập tin **`SR11_update_v700.zip`** (hoặc `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` đổi tên thành `SR11_update_v700.zip`).
 2. Format USB theo chuẩn **FAT32** hoặc **exFAT**, rồi chép nguyên file `.zip` (**không giải nén**) vào **thư mục gốc (ngoài cùng) của USB**.
@@ -225,8 +225,6 @@ Nhằm đảm bảo FiiO SR11 luôn hiện diện trong danh sách ngõ ra (Outp
 
 ---
 
-### BÁO CÁO AUDIT (AUDIT REPORTS)
+### TÀI LIỆU THAM KHẢO & ĐÓNG GÓI
 
-- `AUDIT_2026-11-21.md` — báo cáo audit độc lập tại HEAD `5d08aaa6` (21/11/2026): Part A kết luận audit, Part B fix spec cho zcode (Z1–Z15), Part C deep audit, Part D full-tree audit. 94 findings mới (N4–N97), 10 P0 mới.
-- `AUDIT_FULL_V700.10.md` — báo cáo audit V700.10 (21/11/2026).
-- Quy tắc đứng: mọi submission GitHub đều cập nhật CHANGELOG và WALKTHROUGH trong cùng submission.
+- Xem [`README.md`](../README.md), [`HEADFI_V700_GUIDE.md`](../HEADFI_V700_GUIDE.md) và [`CHANGELOG.md`](../CHANGELOG.md) để nắm đầy đủ lịch sử bản vá, checksum và hướng dẫn nâng cấp qua USB 1 file.

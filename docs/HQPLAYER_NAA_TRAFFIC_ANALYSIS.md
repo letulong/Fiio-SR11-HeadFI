@@ -1,9 +1,9 @@
 # HQPlayer NAA Network Traffic & Protocol Deep Analysis
-**Target Hardware:** FiiO SR11 (Ingenic X2000 MIPS Dual-Core @ 1.2 GHz, 64 MB RAM)  
-**Reference Endpoint:** iFi Zen Stream (ARM Cortex-A53, Signalyst NAA v4.x)  
-**Host Controller:** HQPlayer 5 Desktop (macOS, `192.168.1.46`)  
-**Network Interface:** Wi-Fi `en0`  
-**Captured Samples:** `docs/naa_dsd256_sample.pcap` & `docs/naa_stream_sample.pcap`  
+**Target Hardware:** FiiO SR11 (Ingenic X2000 MIPS Dual-Core @ 1.2 GHz, 64 MB RAM)
+**Reference Endpoint:** iFi Zen Stream (ARM Cortex-A53, Signalyst NAA v4.x)
+**Host Controller:** HQPlayer 5 Desktop (macOS, `192.168.1.46`)
+**Network Interface:** Wi-Fi `en0`
+**Captured Samples:** `docs/naa_dsd256_sample.pcap` & `docs/naa_stream_sample.pcap`
 
 ---
 

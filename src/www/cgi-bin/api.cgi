@@ -3996,7 +3996,13 @@ EOJ
     # old Roon RAAT / DLNA server and switches mq_ui's LCD to NAA (WORK_MODE=11).
     if command -v killall >/dev/null 2>&1 && { [ -x /usr/bin/mq_player ] || [ -x /usr/data/fiio/player/mq_player ]; }; then
         killall mq_player 2>/dev/null || true
-        sleep 0.5
+        # Let mq_ui respawn its own mq_player first so mq_ui keeps valid IPC;
+        # only spawn directly if mq_ui isn't running or didn't respawn within 1.5s.
+        _mqw=0
+        while [ "$_mqw" -lt 3 ] && ! pidof mq_player >/dev/null 2>&1; do
+            sleep 0.5
+            _mqw=$((_mqw + 1))
+        done
         pidof mq_player >/dev/null 2>&1 || /usr/bin/mq_player >/dev/null 2>&1 &
     fi
 

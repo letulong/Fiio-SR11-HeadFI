@@ -1,9 +1,9 @@
 # FiiO SR11 Physical Hardware Reconnaissance Report
 
-**Target Device:** FiiO SR11 Audiophile Streamer (Physical Unit)  
-**Host / IP:** `sr11.local` / `192.168.50.235` (Wi-Fi) / `192.168.137.x` (Ethernet)  
-**Recon Timestamp:** 2026-10-24 08:40:00 (GMT+7)  
-**Audit Source:** Live SSH/Telnet execution + Rootfs ELF deep inspection  
+**Target Device:** FiiO SR11 Audiophile Streamer (Physical Unit)
+**Host / IP:** `sr11.local` / `192.168.50.235` (Wi-Fi) / `192.168.137.x` (Ethernet)
+**Recon Timestamp:** 2026-10-24 08:40:00 (GMT+7)
+**Audit Source:** Live SSH/Telnet execution + Rootfs ELF deep inspection
 
 ---
 

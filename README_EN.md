@@ -1,23 +1,23 @@
 # FiiO SR11 ZenStream Edition - Custom Firmware V700
 
 <p align="center">
-  <a href="README.md"> Tiếng Việt</a> •
-  <a href="README_EN.md"><b> English</b></a> •
-  <a href="README_ZH.md"> 简体中文</a> •
-  <a href="HEADFI_V700_GUIDE.md"> Head-Fi Guide</a>
+  <a href="README.md">Tiếng Việt</a> |
+  <a href="README_EN.md"><b>English</b></a> |
+  <a href="README_ZH.md">简体中文</a> |
+  <a href="HEADFI_V700_GUIDE.md">Head-Fi Guide</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/letulong/FiiO-SR11-ZenStream/actions/workflows/audit.yml"><img src="https://github.com/letulong/FiiO-SR11-ZenStream/actions/workflows/audit.yml/badge.svg" alt="CI Audit" /></a>
-  <a href="https://github.com/letulong/FiiO-SR11-ZenStream/releases"><img src="https://img.shields.io/github/v/release/letulong/FiiO-SR11-ZenStream?color=blue" alt="Release" /></a>
+  <a href="https://github.com/letulong/Fiio-SR11-HeadFI/actions/workflows/audit.yml"><img src="https://github.com/letulong/Fiio-SR11-HeadFI/actions/workflows/audit.yml/badge.svg" alt="CI Audit" /></a>
+  <a href="https://github.com/letulong/Fiio-SR11-HeadFI/releases"><img src="https://img.shields.io/github/v/release/letulong/Fiio-SR11-HeadFI?color=blue" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/SoC-Ingenic%20X2000%20MIPS-orange.svg" alt="SoC Ingenic X2000" />
-  <img src="https://img.shields.io/badge/Tests-192%20Pass%20(1%20Skip)-brightgreen.svg" alt="Tests 192 Passed" />
+  <img src="https://img.shields.io/badge/Tests-191%20Pass%20(2%20Skip)-brightgreen.svg" alt="Tests 191 Passed" />
 </p>
 
 ---
 
-> **High-Performance Audiophile Custom Firmware (V700) for the FiiO SR11 Hi-Res Network Audio Streamer (Ingenic X2000 MIPS).**  
+> **High-Performance Audiophile Custom Firmware (V700) for the FiiO SR11 Hi-Res Network Audio Streamer (Ingenic X2000 MIPS).**
 > Engineered upon FiiO's official V630/V640 platform, transforming the SR11 into a studio-grade, bit-perfect Network Audio Transport: Luxury Dark Gold responsive Web UI, real-time CPU core pinning (SCHED_RR audio priority), direct ALSA bit-perfect output, USB DAC (up to PCM 768kHz / DSD512 Native) and Coaxial / Optical S/PDIF (up to PCM 192kHz / DoP DSD64), Native Signalyst HQPlayer 5 Network Audio Adapter (`naa-sr11d`), preserved Roon Ready (`libroon.so`), single clean AirPlay 2 (`shairport-sync 4.3.4`), Bluetooth 5.0 Sink stream arbitration, Two-Way Knob ↔ Web UI Sync, Canonical USB DAC Registry (`/run/fiio/dac.json`), Zero-Hardcoding dynamic ALSA probing, and front matrix LCD synchronization. See [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md) for the complete community installation & setup guide.
 
 ---
@@ -32,7 +32,7 @@
 | **Storage Architecture** | Dedicated per-drive USB partition (`.fiio/db/song.db`), drive-UUID persistence, atomic SQLite WAL |
 | **Flash Protection** | `/usr/data/fiio/log` mounted on RAM `tmpfs` to eliminate SPI NAND flash wear |
 | **Base Platform** | FiiO SR11 Official V630/V640 (Stock rollback supported anytime) |
-| **USB Installer (1 File)** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `2bf98712e99ae2613583a0ce470d8417`) |
+| **USB Installer (1 File)** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `0406d4806cf6ff4466423277e2aca86d`) |
 | **USB Audio Output** | USB Audio Class 2.0 Host (PCM 44.1k..768kHz / 32-bit, DSD64..DSD512 Native & DoP) |
 | **Coaxial & Optical** | Ingenic Hardware S/PDIF Gold-Plated RCA + Toslink Optical (PCM 44.1k..192kHz / 24-bit, DoP DSD64) |
 | **HQPlayer 5 NAA Engine** | Native Daemon `naa-sr11d` (Ingenic X2000 MIPS32r2, POSIX TCP/UDP 43210, mDNS Avahi, Zero Hardcode) |
@@ -142,9 +142,9 @@
 
 ## INSTALLATION & DEPLOYMENT (USB 1-FILE ONLY FOR END-USERS)
 
-> **Important:** Do **not** upgrade firmware via Web UI. End-users must update via a **single USB stick** (`SR11_update_v700.zip`) for safe bootloader checksum validation.
+> Note: **Important:** Do **not** upgrade firmware via Web UI. End-users must update via a **single USB stick** (`SR11_update_v700.zip`) for safe bootloader checksum validation.
 
-1. Download **`SR11_update_v700.zip`** (MD5 `2bf98712e99ae2613583a0ce470d8417`) from [`Fiio-SR11-HeadFI` Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
+1. Download **`SR11_update_v700.zip`** (MD5 `0406d4806cf6ff4466423277e2aca86d`) from [`Fiio-SR11-HeadFI` Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases).
 2. Format a USB stick as **FAT32** or **exFAT** and copy **`SR11_update_v700.zip`** directly to the **root directory** (do **not** unzip).
 3. With SR11 powered on, plug the USB stick into the rear **USB-A** port, confirm **Yes** on the front screen, and wait ~2 minutes for reboot into **V700**.
 4. Open **`http://sr11.local`** (or the IP shown on the LCD). Full Head-Fi guide & troubleshooting: [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md).
