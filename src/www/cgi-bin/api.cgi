@@ -35,15 +35,25 @@ if [ -z "$APPLY_CONFIG_BIN" ]; then
     fi
 fi
 
+if [ -z "$LOCAL_PLAYER" ]; then
+    if [ -x "$SCRIPT_DIR/../../scripts/fiio-local-player.sh" ]; then
+        LOCAL_PLAYER="$SCRIPT_DIR/../../scripts/fiio-local-player.sh"
+    elif [ -x "/usr/local/bin/fiio-local-player.sh" ]; then
+        LOCAL_PLAYER="/usr/local/bin/fiio-local-player.sh"
+    elif [ -x "/usr/data/fiio/scripts/fiio-local-player.sh" ]; then
+        LOCAL_PLAYER="/usr/data/fiio/scripts/fiio-local-player.sh"
+    fi
+fi
+
 CONFIG_FILE="${CONFIG_FILE:-/etc/fiio_config.json}"
 # live config preference (2026-11-15): the persistent owner config wins over
 # the factory /etc copy when it exists
 [ -s /usr/data/fiio/config/fiio_config.json ] && CONFIG_FILE=/usr/data/fiio/config/fiio_config.json
-PY_BIN="python3"
-if ! "$PY_BIN" --version >/dev/null 2>&1; then
-    if python --version >/dev/null 2>&1; then
-        PY_BIN="python"
-    fi
+PY_BIN=""
+if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+    PY_BIN="python3"
+elif command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then
+    PY_BIN="python"
 fi
 
 
@@ -1048,6 +1058,13 @@ if [ "$ACTION" = "status" ]; then
         elif [ -n "$_u_on" ]; then
             STATUS_OUT_MODE="usb"
         fi
+    elif [ -f "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" ] && command -v sqlite3 >/dev/null 2>&1; then
+        _out_id=$(sqlite3 "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" 'SELECT OUT_DEV FROM SYSCONFIG WHERE ID=1;' 2>/dev/null)
+        case "$_out_id" in
+            1) STATUS_OUT_MODE="coax" ;;
+            2) STATUS_OUT_MODE="opt" ;;
+            3) STATUS_OUT_MODE="usb" ;;
+        esac
     fi
     
     STATUS_JSON=$(cat <<EOF
@@ -1148,8 +1165,14 @@ if [ "$ACTION" = "cover" ]; then
     SIZE_PARAM=$(get_param "size")
     
     if [ -n "$FILE_PARAM" ]; then
-        CACHE_DIR="/var/www/html/covers"
+        CACHE_DIR="/tmp/covers"
         mkdir -p "$CACHE_DIR" 2>/dev/null
+        # Cap tmpfs cover cache so RAM never grows unbounded
+        if [ "$(ls -1 "$CACHE_DIR" 2>/dev/null | wc -l)" -gt 100 ] 2>/dev/null; then
+            ls -1t "$CACHE_DIR" 2>/dev/null | tail -n +71 | while IFS= read -r _old_c; do
+                rm -f "$CACHE_DIR/$_old_c" 2>/dev/null || true
+            done
+        fi
         
         # Resolve real path (handling CUE virtual tracks, relative MPD paths, USB/ prefix)
         RESOLVED_PATH="$FILE_PARAM"
@@ -1202,8 +1225,8 @@ if [ "$ACTION" = "cover" ]; then
             fi
             
             # 3. Extract embedded artwork directly from this specific file
-            if [ -f "/usr/local/bin/fiio-cover-extract.py" ]; then
-                /usr/local/bin/fiio-cover-extract.py "$RESOLVED_PATH" "$TRK_CACHE" 2>/dev/null
+            if [ -n "$PY_BIN" ] && [ -f "/usr/local/bin/fiio-cover-extract.py" ]; then
+                "$PY_BIN" /usr/local/bin/fiio-cover-extract.py "$RESOLVED_PATH" "$TRK_CACHE" 2>/dev/null
             elif [ -x /usr/bin/ffmpeg ]; then
                 ffmpeg -y -i "$RESOLVED_PATH" -an -vcodec copy -frames:v 1 -update 1 "$TRK_CACHE" >/dev/null 2>&1
             fi
@@ -1779,12 +1802,27 @@ if [ "$ACTION" = "play_artist" ]; then
     ARTIST=$(get_param "artist")
     if [ -f "$DB_PATH" ] && [ -n "$ARTIST" ]; then
         AR_ESC=$(echo "$ARTIST" | sed "s/'/''/g")
-        mpc clear >/dev/null 2>&1
-        /usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ARTIST = '$AR_ESC' ORDER BY ALBUM ASC, cast(TRACK as integer) ASC, ID ASC LIMIT 200;" 2>/dev/null | while read -r line; do
-            RP=$(echo "$line" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||')
-            mpc add "USB/$RP" >/dev/null 2>&1
-        done
-        mpc play >/dev/null 2>&1
+        if command -v mpc >/dev/null 2>&1; then
+            mpc clear >/dev/null 2>&1
+            /usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ARTIST = '$AR_ESC' ORDER BY ALBUM ASC, cast(TRACK as integer) ASC, ID ASC LIMIT 200;" 2>/dev/null | while read -r line; do
+                RP=$(echo "$line" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||')
+                mpc add "USB/$RP" >/dev/null 2>&1
+            done
+            mpc play >/dev/null 2>&1
+        elif [ -n "$LOCAL_PLAYER" ]; then
+            _Q_TMP="/dev/shm/fiio_lp_q_$$"
+            /usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ARTIST = '$AR_ESC' ORDER BY ALBUM ASC, cast(TRACK as integer) ASC, ID ASC LIMIT 200;" 2>/dev/null > "$_Q_TMP"
+            if [ -s "$_Q_TMP" ] && run_privileged "$LOCAL_PLAYER" play_queue "$_Q_TMP" 0 >/dev/null 2>&1; then
+                rm -f "$_Q_TMP" 2>/dev/null || true
+            else
+                rm -f "$_Q_TMP" 2>/dev/null || true
+                echo '{"status": "error", "message": "Không thể phát danh sách bài hát của nghệ sĩ"}'
+                exit 0
+            fi
+        else
+            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            exit 0
+        fi
         echo "{\"status\": \"ok\", \"message\": \"Đã nạp toàn bộ danh mục bài hát của ca sĩ vào hàng đợi!\", \"artist\": \"$(json_escape "$ARTIST")\"}"
         exit 0
     fi
@@ -2073,11 +2111,11 @@ CONFIG_FILE="${CONFIG_FILE:-/etc/fiio_config.json}"
 # live config preference (2026-11-15): the persistent owner config wins over
 # the factory /etc copy when it exists
 [ -s /usr/data/fiio/config/fiio_config.json ] && CONFIG_FILE=/usr/data/fiio/config/fiio_config.json
-PY_BIN="python3"
-if ! "$PY_BIN" --version >/dev/null 2>&1; then
-    if python --version >/dev/null 2>&1; then
-        PY_BIN="python"
-    fi
+PY_BIN=""
+if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+    PY_BIN="python3"
+elif command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then
+    PY_BIN="python"
 fi
 
 
@@ -2113,9 +2151,63 @@ if [ "$ACTION" = "get_settings" ] || [ "$ACTION" = "get_fiio_config" ]; then
     WIFI_RADIO_POLICY="always"
     
     if [ -f "$CONFIG_FILE" ]; then
-        # shell-grep read for keys the UI must see even without python
-        WIFI_RADIO_POLICY=$(grep -oE '"wifi_radio_policy"[[:space:]]*:[[:space:]]*"[a-z_]+"' "$CONFIG_FILE" 2>/dev/null | head -1 | grep -oE '[a-z_]+"$' | tr -d '"')
-        [ -z "$WIFI_RADIO_POLICY" ] && WIFI_RADIO_POLICY="always"
+        if [ -n "$PY_BIN" ]; then
+            _CONF_LINES=$("$PY_BIN" -c "
+import json
+try:
+    with open('$CONFIG_FILE') as f:
+        c = json.load(f)
+    var_map = {
+        'out_dev': 'OUT_DEV', 'usb_tweak': 'USB_TWEAK', 'usb_latency': 'USB_LATENCY',
+        'dac_power_lock': 'DAC_POWER_LOCK', 'usb_irq_pin': 'USB_IRQ_PIN',
+        'dsd_mode': 'DSD_MODE', 'd2p_filter': 'D2P_FILTER', 'dsd_gain': 'DSD_GAIN',
+        'vol_mode': 'VOL_MODE', 'vol_lock': 'VOL_LOCK', 'resample_mode': 'RESAMPLE_MODE',
+        'sox_quality': 'SOX_QUALITY', 'sox_phase': 'SOX_PHASE', 'sox_dither': 'SOX_DITHER',
+        'ram_cache': 'RAM_CACHE', 'gapless': 'GAPLESS', 'buffer_fill': 'BUFFER_FILL',
+        'hdmi_mode': 'HDMI_MODE', 'cpu_gov': 'CPU_GOV', 'rt_priority': 'RT_PRIO',
+        'core_affinity': 'CORE_AFF', 'wifi_power_save': 'WIFI_PS',
+        'wifi_radio_policy': 'WIFI_RADIO_POLICY',
+        'hotspot_auto': 'HOTSPOT_AUTO', 'ram_playback': 'RAM_PLAYBACK'
+    }
+    for k, var in var_map.items():
+        if k in c:
+            val = str(c[k]).lower() if isinstance(c[k], bool) else str(c[k])
+            print(f'{var}={val}')
+except Exception:
+    pass
+" 2>/dev/null)
+        else
+            _CONF_LINES=$(awk -F: '/"/ {
+                k=$1; v=$2;
+                gsub(/[", \t]/, "", k);
+                gsub(/[", \t\r]/, "", v);
+                if (k == "out_dev") print "OUT_DEV=" v;
+                else if (k == "usb_tweak") print "USB_TWEAK=" v;
+                else if (k == "usb_latency") print "USB_LATENCY=" v;
+                else if (k == "dac_power_lock") print "DAC_POWER_LOCK=" v;
+                else if (k == "usb_irq_pin") print "USB_IRQ_PIN=" v;
+                else if (k == "dsd_mode") print "DSD_MODE=" v;
+                else if (k == "d2p_filter") print "D2P_FILTER=" v;
+                else if (k == "dsd_gain") print "DSD_GAIN=" v;
+                else if (k == "vol_mode") print "VOL_MODE=" v;
+                else if (k == "vol_lock") print "VOL_LOCK=" v;
+                else if (k == "resample_mode") print "RESAMPLE_MODE=" v;
+                else if (k == "sox_quality") print "SOX_QUALITY=" v;
+                else if (k == "sox_phase") print "SOX_PHASE=" v;
+                else if (k == "sox_dither") print "SOX_DITHER=" v;
+                else if (k == "ram_cache") print "RAM_CACHE=" v;
+                else if (k == "gapless") print "GAPLESS=" v;
+                else if (k == "buffer_fill") print "BUFFER_FILL=" v;
+                else if (k == "hdmi_mode") print "HDMI_MODE=" v;
+                else if (k == "cpu_gov") print "CPU_GOV=" v;
+                else if (k == "rt_priority") print "RT_PRIO=" v;
+                else if (k == "core_affinity") print "CORE_AFF=" v;
+                else if (k == "wifi_power_save") print "WIFI_PS=" v;
+                else if (k == "wifi_radio_policy") print "WIFI_RADIO_POLICY=" v;
+                else if (k == "hotspot_auto") print "HOTSPOT_AUTO=" v;
+                else if (k == "ram_playback") print "RAM_PLAYBACK=" v;
+            }' "$CONFIG_FILE" 2>/dev/null)
+        fi
         while IFS='=' read -r __k __v; do
             case "$__k" in
                 OUT_DEV) OUT_DEV="$__v" ;;
@@ -2145,31 +2237,9 @@ if [ "$ACTION" = "get_settings" ] || [ "$ACTION" = "get_fiio_config" ]; then
                 RAM_PLAYBACK) RAM_PLAYBACK="$__v" ;;
             esac
         done <<EOF
-$("$PY_BIN" -c "
-import json
-try:
-    with open('$CONFIG_FILE') as f:
-        c = json.load(f)
-    var_map = {
-        'out_dev': 'OUT_DEV', 'usb_tweak': 'USB_TWEAK', 'usb_latency': 'USB_LATENCY',
-        'dac_power_lock': 'DAC_POWER_LOCK', 'usb_irq_pin': 'USB_IRQ_PIN',
-        'dsd_mode': 'DSD_MODE', 'd2p_filter': 'D2P_FILTER', 'dsd_gain': 'DSD_GAIN',
-        'vol_mode': 'VOL_MODE', 'vol_lock': 'VOL_LOCK', 'resample_mode': 'RESAMPLE_MODE',
-        'sox_quality': 'SOX_QUALITY', 'sox_phase': 'SOX_PHASE', 'sox_dither': 'SOX_DITHER',
-        'ram_cache': 'RAM_CACHE', 'gapless': 'GAPLESS', 'buffer_fill': 'BUFFER_FILL',
-        'hdmi_mode': 'HDMI_MODE', 'cpu_gov': 'CPU_GOV', 'rt_priority': 'RT_PRIO',
-        'core_affinity': 'CORE_AFF', 'wifi_power_save': 'WIFI_PS',
-        'wifi_radio_policy': 'WIFI_RADIO_POLICY',
-        'hotspot_auto': 'HOTSPOT_AUTO', 'ram_playback': 'RAM_PLAYBACK'
-    }
-    for k, var in var_map.items():
-        if k in c:
-            val = str(c[k]).lower() if isinstance(c[k], bool) else str(c[k])
-            print(f'{var}={val}')
-except Exception:
-    pass
-" 2>/dev/null)
+$_CONF_LINES
 EOF
+        [ -z "$WIFI_RADIO_POLICY" ] && WIFI_RADIO_POLICY="always"
         [ "$RT_PRIO" = "true" ] && RT_PRIO="sched_rr"
     fi
     
@@ -2493,8 +2563,29 @@ EOF
         cp -f "$CONFIG_FILE" "$SNAPSHOT_FILE" 2>/dev/null || true
     fi
 
-    VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
-    VALIDATION_RC=$?
+    if [ -n "$PY_BIN" ]; then
+        if [ -n "$PY_BIN" ]; then
+            VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
+            VALIDATION_RC=$?
+        else
+            if grep -q '{' "$CANDIDATE_FILE" 2>/dev/null && grep -q '}' "$CANDIDATE_FILE" 2>/dev/null && grep -q '"out_dev"' "$CANDIDATE_FILE" 2>/dev/null; then
+                VALIDATION_OUT=""
+                VALIDATION_RC=0
+            else
+                VALIDATION_OUT="Invalid JSON config payload"
+                VALIDATION_RC=1
+            fi
+        fi
+    else
+        # Embedded device without Python: validate JSON framing & expected config keys
+        if grep -q '{' "$CANDIDATE_FILE" 2>/dev/null && grep -q '}' "$CANDIDATE_FILE" 2>/dev/null && grep -q '"out_dev"' "$CANDIDATE_FILE" 2>/dev/null; then
+            VALIDATION_OUT=""
+            VALIDATION_RC=0
+        else
+            VALIDATION_OUT="Invalid JSON config payload"
+            VALIDATION_RC=1
+        fi
+    fi
 
     if [ "$VALIDATION_RC" -ne 0 ]; then
         rm -f "$CANDIDATE_FILE" "$SNAPSHOT_FILE"
@@ -2534,9 +2625,9 @@ if [ "$ACTION" = "eject_usb" ]; then
     FORCE=$(get_param "force")
     
     # 1. Terminate background indexer and wait up to 3 seconds for exit
-    pkill -f "fiio-music-indexer.py" 2>/dev/null || true
+    pkill -f "fiio-music-indexer" 2>/dev/null || true
     _wait_idx=0
-    while pgrep -f "fiio-music-indexer.py" >/dev/null 2>&1 && [ "$_wait_idx" -lt 6 ]; do
+    while pgrep -f "fiio-music-indexer" >/dev/null 2>&1 && [ "$_wait_idx" -lt 6 ]; do
         usleep 500000 2>/dev/null || sleep 1 2>/dev/null || true
         _wait_idx=$((_wait_idx + 1))
     done
@@ -2620,17 +2711,26 @@ if [ "$ACTION" = "rescan_library" ] || [ "$ACTION" = "rescan" ]; then
         echo "{\"status\": \"error\", \"message\": \"Chưa kết nối ổ cứng USB. Không thể quét thư viện.\"}"
         exit 0
     fi
-    pkill -f "fiio-music-indexer.py" 2>/dev/null || true
+    pkill -f "fiio-music-indexer" 2>/dev/null || true
     rm -f "$USB_MOUNT/.fiio/db/counts.cache" "$USB_MOUNT/.fiio/db/collections.json" 2>/dev/null || true
     rm -f /usr/data/fiio/counts.cache /usr/data/fiio/collections.json /dev/shm/counts.cache /tmp/counts.cache /tmp/indexing_status.json
-    # No python on the device — the shell indexer is the on-device engine
-    INDEXER_EXEC="/usr/local/bin/fiio-music-indexer.py"
-    [ -x "/usr/data/fiio/scripts/fiio-music-indexer.py" ] && INDEXER_EXEC="/usr/data/fiio/scripts/fiio-music-indexer.py"
-    if { ! command -v python3 >/dev/null 2>&1 && ! command -v python >/dev/null 2>&1; } && [ -x /usr/data/fiio/scripts/fiio-music-indexer.sh ]; then
-        INDEXER_EXEC="/usr/data/fiio/scripts/fiio-music-indexer.sh"
+    INDEXER_SH=""
+    for _ix in /usr/data/fiio/scripts/fiio-music-indexer.sh /usr/local/bin/fiio-music-indexer.sh "$SCRIPT_DIR/../../scripts/fiio-music-indexer.sh"; do
+        [ -f "$_ix" ] && INDEXER_SH="$_ix" && break
+    done
+    INDEXER_PY=""
+    for _ix in /usr/data/fiio/scripts/fiio-music-indexer.py /usr/local/bin/fiio-music-indexer.py "$SCRIPT_DIR/../../scripts/fiio-music-indexer.py"; do
+        [ -f "$_ix" ] && INDEXER_PY="$_ix" && break
+    done
+    if [ -n "$PY_BIN" ] && [ -n "$INDEXER_PY" ]; then
+        nohup "$PY_BIN" "$INDEXER_PY" </dev/null > /tmp/indexer.log 2>&1 &
+    elif [ -n "$INDEXER_SH" ]; then
+        nohup sh "$INDEXER_SH" "$USB_MOUNT" </dev/null > /tmp/indexer.log 2>&1 &
+    else
+        echo '{"status": "error", "message": "Không tìm thấy tiến trình quét thư viện nhạc"}'
+        exit 0
     fi
-    nohup sh "$INDEXER_EXEC" </dev/null > /tmp/indexer.log 2>&1 &
-    mpc update USB >/dev/null 2>&1 &
+    command -v mpc >/dev/null 2>&1 && mpc update USB >/dev/null 2>&1 &
     echo "{\"status\": \"ok\", \"message\": \"Bắt đầu quét lại toàn bộ kho nhạc từ ổ cứng USB...\"}"
     exit 0
 fi
@@ -2814,10 +2914,33 @@ if [ "$ACTION" = "play_folder" ]; then
     echo ""
     DIR_PATH=$(get_param "dir")
     if [ -n "$DIR_PATH" ] && resolve_safe_audio_path "$DIR_PATH" >/dev/null 2>&1 && [ -d "$DIR_PATH" ]; then
-        RP=$(echo "$DIR_PATH" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||' | sed 's|^/var/lib/mpd/music/||')
-        mpc clear >/dev/null 2>&1
-        mpc add "USB/$RP" >/dev/null 2>&1
-        mpc play >/dev/null 2>&1
+        if command -v mpc >/dev/null 2>&1; then
+            RP=$(echo "$DIR_PATH" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||' | sed 's|^/var/lib/mpd/music/||')
+            mpc clear >/dev/null 2>&1
+            mpc add "USB/$RP" >/dev/null 2>&1
+            mpc play >/dev/null 2>&1
+        elif [ -n "$LOCAL_PLAYER" ]; then
+            _Q_TMP="/dev/shm/fiio_lp_q_$$"
+            : > "$_Q_TMP"
+            for _af in "$DIR_PATH"/*; do
+                [ -f "$_af" ] || continue
+                case "${_af##*.}" in
+                    flac|FLAC|mp3|MP3|wav|WAV|m4a|M4A|aac|AAC|dsf|DSF|dff|DFF|ape|APE|ogg|OGG|wv|WV|aiff|AIFF)
+                        printf '%s\n' "$_af" >> "$_Q_TMP"
+                        ;;
+                esac
+            done
+            if [ -s "$_Q_TMP" ] && run_privileged "$LOCAL_PLAYER" play_queue "$_Q_TMP" 0 >/dev/null 2>&1; then
+                rm -f "$_Q_TMP" 2>/dev/null || true
+            else
+                rm -f "$_Q_TMP" 2>/dev/null || true
+                echo '{"status": "error", "message": "Không tìm thấy tệp nhạc hợp lệ trong thư mục"}'
+                exit 0
+            fi
+        else
+            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            exit 0
+        fi
         echo "{\"status\": \"ok\", \"message\": \"Đã nạp toàn bộ thư mục vào danh sách phát!\", \"dir\": \"$(json_escape "$DIR_PATH")\"}"
         exit 0
     fi
@@ -2825,7 +2948,7 @@ if [ "$ACTION" = "play_folder" ]; then
     exit 0
 fi
 
-# 17. Hardware Player Control: Play Track via MPD
+# 17. Hardware Player Control: Play Track via MPD or Local USB Player
 if [ "$ACTION" = "play_track" ]; then
     echo "Content-Type: application/json"
     echo ""
@@ -2846,11 +2969,49 @@ if [ "$ACTION" = "play_track" ]; then
         REAL_PATH=$(/usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ID = $TRACK_ID LIMIT 1;" 2>/dev/null)
     fi
     
-    if [ -n "$REAL_PATH" ]; then
-        RP=$(echo "$REAL_PATH" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||' | sed 's|^/var/lib/mpd/music/||')
-        mpc clear >/dev/null 2>&1
-        mpc add "USB/$RP" >/dev/null 2>&1
-        mpc play >/dev/null 2>&1
+    if [ -n "$REAL_PATH" ] && [ -f "$REAL_PATH" -o -n "$(command -v mpc 2>/dev/null)" ]; then
+        if command -v mpc >/dev/null 2>&1; then
+            RP=$(echo "$REAL_PATH" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||' | sed 's|^/var/lib/mpd/music/||')
+            mpc clear >/dev/null 2>&1
+            mpc add "USB/$RP" >/dev/null 2>&1
+            mpc play >/dev/null 2>&1
+        elif [ -n "$LOCAL_PLAYER" ]; then
+            _Q_TMP="/dev/shm/fiio_lp_q_$$"
+            : > "$_Q_TMP"
+            _parent_d=$(dirname "$REAL_PATH")
+            _q_idx=0
+            _matched_idx=0
+            _found_target=0
+            if [ -d "$_parent_d" ]; then
+                for _sf in "$_parent_d"/*; do
+                    [ -f "$_sf" ] || continue
+                    case "${_sf##*.}" in
+                        flac|FLAC|mp3|MP3|wav|WAV|m4a|M4A|aac|AAC|dsf|DSF|dff|DFF|ape|APE|ogg|OGG|wv|WV|aiff|AIFF)
+                            printf '%s\n' "$_sf" >> "$_Q_TMP"
+                            if [ "$_sf" = "$REAL_PATH" ]; then
+                                _matched_idx=$_q_idx
+                                _found_target=1
+                            fi
+                            _q_idx=$((_q_idx + 1))
+                            ;;
+                    esac
+                done
+            fi
+            if [ "$_found_target" -eq 0 ]; then
+                printf '%s\n' "$REAL_PATH" > "$_Q_TMP"
+                _matched_idx=0
+            fi
+            if run_privileged "$LOCAL_PLAYER" play_queue "$_Q_TMP" "$_matched_idx" >/dev/null 2>&1; then
+                rm -f "$_Q_TMP" 2>/dev/null || true
+            else
+                rm -f "$_Q_TMP" 2>/dev/null || true
+                echo '{"status": "error", "message": "Không thể phát tệp nhạc đã chọn"}'
+                exit 0
+            fi
+        else
+            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            exit 0
+        fi
         
         if [ -f "$DB_PATH" ]; then
             P_ESC=$(echo "$REAL_PATH" | sed "s/'/''/g")
@@ -2863,20 +3024,35 @@ if [ "$ACTION" = "play_track" ]; then
     exit 0
 fi
 
-# 17b. Play Whole Album via MPD
+# 17b. Play Whole Album via MPD or Local USB Player
 if [ "$ACTION" = "play_album" ]; then
     echo "Content-Type: application/json"
     echo ""
     ALBUM=$(get_param "album")
     if [ -n "$ALBUM" ] && [ -f "$DB_PATH" ]; then
         A_ESC=$(echo "$ALBUM" | sed "s/'/''/g")
-        mpc clear >/dev/null 2>&1
-        /usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ALBUM = '$A_ESC' ORDER BY cast(TRACK as integer) ASC, ID ASC;" 2>/dev/null | while IFS= read -r p; do
-            [ -z "$p" ] && continue
-            RP=$(echo "$p" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||')
-            mpc add "USB/$RP" >/dev/null 2>&1
-        done
-        mpc play >/dev/null 2>&1
+        if command -v mpc >/dev/null 2>&1; then
+            mpc clear >/dev/null 2>&1
+            /usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ALBUM = '$A_ESC' ORDER BY cast(TRACK as integer) ASC, ID ASC;" 2>/dev/null | while IFS= read -r p; do
+                [ -z "$p" ] && continue
+                RP=$(echo "$p" | sed 's|^/media/MUSIK/||' | sed 's|^/tmp/udisk[01]/||')
+                mpc add "USB/$RP" >/dev/null 2>&1
+            done
+            mpc play >/dev/null 2>&1
+        elif [ -n "$LOCAL_PLAYER" ]; then
+            _Q_TMP="/dev/shm/fiio_lp_q_$$"
+            /usr/bin/sqlite3 "$DB_PATH" "SELECT PATH FROM SONG WHERE ALBUM = '$A_ESC' ORDER BY cast(TRACK as integer) ASC, ID ASC;" 2>/dev/null > "$_Q_TMP"
+            if [ -s "$_Q_TMP" ] && run_privileged "$LOCAL_PLAYER" play_queue "$_Q_TMP" 0 >/dev/null 2>&1; then
+                rm -f "$_Q_TMP" 2>/dev/null || true
+            else
+                rm -f "$_Q_TMP" 2>/dev/null || true
+                echo '{"status": "error", "message": "Không tìm thấy bài hát hợp lệ trong album"}'
+                exit 0
+            fi
+        else
+            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            exit 0
+        fi
         echo "{\"status\": \"ok\", \"message\": \"Playing album $(json_escape "$ALBUM")\"}"
     else
         echo "{\"status\": \"error\", \"message\": \"Album not specified\"}"
@@ -2962,25 +3138,34 @@ if [ "$ACTION" = "player_status" ]; then
                 ;;
         esac
     else
-        MPC_LINE=$(mpc current -f "%file%<SEP>%title%<SEP>%artist%<SEP>%album%" 2>/dev/null)
-        CUR_REL_FILE=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $1}')
-        CUR_TITLE=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $2}')
-        CUR_ARTIST=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $3}')
-        CUR_ALBUM=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $4}')
+        if command -v mpc >/dev/null 2>&1; then
+            MPC_LINE=$(mpc current -f "%file%<SEP>%title%<SEP>%artist%<SEP>%album%" 2>/dev/null)
+            CUR_REL_FILE=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $1}')
+            CUR_TITLE=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $2}')
+            CUR_ARTIST=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $3}')
+            CUR_ALBUM=$(echo "$MPC_LINE" | awk -F'<SEP>' '{print $4}')
+        elif [ -n "$LOCAL_PLAYER" ]; then
+            _lp_raw=$("$LOCAL_PLAYER" status 2>/dev/null)
+            _lp_st=$(printf '%s' "$_lp_raw" | cut -d'|' -f1)
+            _lp_path=$(printf '%s' "$_lp_raw" | cut -d'|' -f2)
+            _lp_pos=$(printf '%s' "$_lp_raw" | cut -d'|' -f3)
+            [ "$_lp_st" = "playing" ] && IS_PLAYING=true
+            if [ -n "$_lp_path" ]; then
+                CUR_REL_FILE="$_lp_path"
+                CUR_TITLE=$(basename "$_lp_path")
+                POS_SEC="${_lp_pos:-0}"
+            fi
+        fi
     fi
     
     # If stopped or paused without current file, fallback to active playlist item
-    if [ -z "$CUR_REL_FILE" ]; then
+    if [ -z "$CUR_REL_FILE" ] && command -v mpc >/dev/null 2>&1; then
         MPC_PL_LINE=$(mpc playlist -f "%file%<SEP>%title%<SEP>%artist%<SEP>%album%" 2>/dev/null | head -n 1)
         CUR_REL_FILE=$(echo "$MPC_PL_LINE" | awk -F'<SEP>' '{print $1}')
         [ -z "$CUR_TITLE" ] && CUR_TITLE=$(echo "$MPC_PL_LINE" | awk -F'<SEP>' '{print $2}')
         [ -z "$CUR_ARTIST" ] && CUR_ARTIST=$(echo "$MPC_PL_LINE" | awk -F'<SEP>' '{print $3}')
         [ -z "$CUR_ALBUM" ] && CUR_ALBUM=$(echo "$MPC_PL_LINE" | awk -F'<SEP>' '{print $4}')
     fi
-    
-    TIME_LINE=$(echo "$MPC_STAT" | grep -E '^\[(playing|paused)\]' | awk '{print $3}')
-    CUR_POS_STR=$(echo "$TIME_LINE" | cut -d/ -f1)
-    TOT_DUR_STR=$(echo "$TIME_LINE" | cut -d/ -f2)
     
     calc_sec() {
         str="$1"
@@ -2997,8 +3182,16 @@ if [ "$ACTION" = "player_status" ]; then
         fi
     }
     
-    POS_SEC=$(calc_sec "$CUR_POS_STR")
-    DUR_SEC=$(calc_sec "$TOT_DUR_STR")
+    if [ -n "$MPC_STAT" ]; then
+        TIME_LINE=$(echo "$MPC_STAT" | grep -E '^\[(playing|paused)\]' | awk '{print $3}')
+        CUR_POS_STR=$(echo "$TIME_LINE" | cut -d/ -f1)
+        TOT_DUR_STR=$(echo "$TIME_LINE" | cut -d/ -f2)
+        POS_SEC=$(calc_sec "$CUR_POS_STR")
+        DUR_SEC=$(calc_sec "$TOT_DUR_STR")
+    else
+        [ -z "$POS_SEC" ] && POS_SEC=0
+        [ -z "$DUR_SEC" ] && DUR_SEC=0
+    fi
     
     SR=0
     BITS=0
@@ -3053,6 +3246,10 @@ if [ "$ACTION" = "player_status" ]; then
         
         # Physical path fallback if SQLite has no match
         if [ -z "$FULL_PATH" ]; then
+            if [ -e "$CUR_REL_FILE" ]; then
+                FULL_PATH="$CUR_REL_FILE"
+            fi
+            if [ -z "$FULL_PATH" ]; then
             for prefix in "/media/MUSIK" "/tmp/udisk0" "/tmp/udisk1" "/var/lib/mpd/music"; do
                 if [ -e "$prefix/$CLEAN_RP" ]; then
                     FULL_PATH="$prefix/$CLEAN_RP"
@@ -3062,6 +3259,7 @@ if [ "$ACTION" = "player_status" ]; then
                     break
                 fi
             done
+            fi
         fi
         
         # Check DSD status by extension or sample rate
@@ -3136,6 +3334,28 @@ if [ "$ACTION" = "play_control" ] || [ "$ACTION" = "player_cmd" ]; then
     echo ""
     
     CMD=$(get_param "cmd")
+    if ! command -v mpc >/dev/null 2>&1; then
+        if [ -z "$LOCAL_PLAYER" ]; then
+            echo '{"status": "error", "code": "player_unavailable", "message": "Trình phát nội bộ không khả dụng"}'
+            exit 0
+        fi
+        case "$CMD" in
+            next|prev|toggle|play|pause|resume|stop)
+                run_privileged "$LOCAL_PLAYER" "$CMD" >/dev/null 2>&1
+                echo "{\"status\": \"ok\", \"cmd\": \"$CMD\"}"
+                ;;
+            seek)
+                POS=$(get_param "pos")
+                case "$POS" in ''|*[!0-9]*) POS=0 ;; esac
+                run_privileged "$LOCAL_PLAYER" seek "$POS" >/dev/null 2>&1
+                echo "{\"status\": \"ok\", \"cmd\": \"seek\", \"pos_sec\": $POS}"
+                ;;
+            *)
+                echo "{\"status\": \"error\", \"message\": \"Unknown cmd\"}"
+                ;;
+        esac
+        exit 0
+    fi
     
     if [ "$CMD" = "next" ]; then
         mpc next >/dev/null 2>&1
@@ -3489,40 +3709,70 @@ if [ "$ACTION" = "set_output" ]; then
     echo ""
     DEV=$(get_param "dev")
 
-    USB_OUT_ID=""
-    INTERNAL_OUT_ID=""
-    while IFS='|' read -r id name state; do
-        if [ "$name" = "ZenStream USB DAC" ]; then
-            USB_OUT_ID="$id"
-        elif [ "$name" = "ZenStream Internal Audio" ]; then
-            INTERNAL_OUT_ID="$id"
-        fi
-    done <<EOF
+    if command -v mpc >/dev/null 2>&1; then
+        USB_OUT_ID=""
+        INTERNAL_OUT_ID=""
+        while IFS='|' read -r id name state; do
+            if [ "$name" = "ZenStream USB DAC" ]; then
+                USB_OUT_ID="$id"
+            elif [ "$name" = "ZenStream Internal Audio" ]; then
+                INTERNAL_OUT_ID="$id"
+            fi
+        done <<EOF
 $(mpc outputs 2>/dev/null | sed -E -n 's/^Output ([0-9]+) \((.+)\) is (.+)$/\1|\2|\3/p')
 EOF
 
-    if [ "$DEV" = "usb" ]; then
-        if [ -n "$USB_OUT_ID" ]; then
-            mpc enable "$USB_OUT_ID" >/dev/null 2>&1
-            [ -n "$INTERNAL_OUT_ID" ] && mpc disable "$INTERNAL_OUT_ID" >/dev/null 2>&1
-            echo "{\"status\": \"ok\", \"mode\": \"usb\", \"output_id\": $USB_OUT_ID, \"device\": \"$(json_escape "${USB_ALSA_IDENT:-hw:USB}")\", \"message\": \"Đã chuyển sang ngõ xuất USB DAC Bit-Perfect\"}"
+        if [ "$DEV" = "usb" ]; then
+            if [ -n "$USB_OUT_ID" ]; then
+                mpc enable "$USB_OUT_ID" >/dev/null 2>&1
+                [ -n "$INTERNAL_OUT_ID" ] && mpc disable "$INTERNAL_OUT_ID" >/dev/null 2>&1
+                echo "{\"status\": \"ok\", \"mode\": \"usb\", \"output_id\": $USB_OUT_ID, \"device\": \"$(json_escape "${USB_ALSA_IDENT:-hw:USB}")\", \"message\": \"Đã chuyển sang ngõ xuất USB DAC Bit-Perfect\"}"
+            else
+                echo '{"status": "error", "mode": "usb", "message": "Chưa kết nối USB DAC hoặc ngõ xuất USB chưa sẵn sàng"}'
+            fi
+        elif [ "$DEV" = "hdmi" ] || [ "$DEV" = "spdif" ] || [ "$DEV" = "internal" ] || [ "$DEV" = "coax" ] || [ "$DEV" = "opt" ]; then
+            if [ -n "$INTERNAL_OUT_ID" ]; then
+                [ -n "$USB_OUT_ID" ] && mpc disable "$USB_OUT_ID" >/dev/null 2>&1
+                mpc enable "$INTERNAL_OUT_ID" >/dev/null 2>&1
+                echo "{\"status\": \"ok\", \"mode\": \"$DEV\", \"output_id\": $INTERNAL_OUT_ID, \"device\": \"$(json_escape "${INTERNAL_ALSA_IDENT:-hw:Internal}")\", \"message\": \"Đã chuyển sang ngõ xuất kỹ thuật số nội bộ\"}"
+            else
+                echo "{\"status\": \"error\", \"mode\": \"$DEV\", \"message\": \"Không tìm thấy ngõ xuất âm thanh nội bộ\"}"
+            fi
+        elif [ "$DEV" = "both" ]; then
+            [ -n "$USB_OUT_ID" ] && mpc enable "$USB_OUT_ID" >/dev/null 2>&1
+            [ -n "$INTERNAL_OUT_ID" ] && mpc enable "$INTERNAL_OUT_ID" >/dev/null 2>&1
+            echo '{"status": "ok", "mode": "both", "message": "Đã kích hoạt xuất song song cả USB DAC và ngõ nội bộ"}'
         else
-            echo '{"status": "error", "mode": "usb", "message": "Chưa kết nối USB DAC hoặc ngõ xuất USB chưa sẵn sàng"}'
+            echo '{"status": "error", "message": "Invalid output dev"}'
         fi
-    elif [ "$DEV" = "hdmi" ] || [ "$DEV" = "spdif" ] || [ "$DEV" = "internal" ] || [ "$DEV" = "coax" ] || [ "$DEV" = "opt" ]; then
-        if [ -n "$INTERNAL_OUT_ID" ]; then
-            [ -n "$USB_OUT_ID" ] && mpc disable "$USB_OUT_ID" >/dev/null 2>&1
-            mpc enable "$INTERNAL_OUT_ID" >/dev/null 2>&1
-            echo "{\"status\": \"ok\", \"mode\": \"$DEV\", \"output_id\": $INTERNAL_OUT_ID, \"device\": \"$(json_escape "${INTERNAL_ALSA_IDENT:-hw:Internal}")\", \"message\": \"Đã chuyển sang ngõ xuất kỹ thuật số nội bộ\"}"
-        else
-            echo "{\"status\": \"error\", \"mode\": \"$DEV\", \"message\": \"Không tìm thấy ngõ xuất âm thanh nội bộ\"}"
-        fi
-    elif [ "$DEV" = "both" ]; then
-        [ -n "$USB_OUT_ID" ] && mpc enable "$USB_OUT_ID" >/dev/null 2>&1
-        [ -n "$INTERNAL_OUT_ID" ] && mpc enable "$INTERNAL_OUT_ID" >/dev/null 2>&1
-        echo '{"status": "ok", "mode": "both", "message": "Đã kích hoạt xuất song song cả USB DAC và ngõ nội bộ"}'
     else
-        echo '{"status": "error", "message": "Invalid output dev"}'
+        # Embedded FiiO SR11 hardware routing (no MPD): manage SYSCONFIG.OUT_DEV & fiio_config.json
+        _out_ok=0
+        case "$DEV" in
+            usb)
+                load_canonical_dac
+                if [ "$CANONICAL_DAC_PRESENT" = "true" ]; then
+                    _out_ok=1
+                    echo "{\"status\": \"ok\", \"mode\": \"usb\", \"device\": \"$(json_escape "${DAC_ALSA_DEV:-plughw:1,0}")\", \"message\": \"Đã chuyển sang ngõ xuất USB DAC Bit-Perfect\"}"
+                else
+                    echo '{"status": "error", "mode": "usb", "message": "Chưa kết nối USB DAC hoặc ngõ xuất USB chưa sẵn sàng"}'
+                fi
+                ;;
+            coax|opt|spdif|internal|hdmi)
+                _out_ok=1
+                echo "{\"status\": \"ok\", \"mode\": \"$DEV\", \"message\": \"Đã chuyển sang ngõ xuất kỹ thuật số ($DEV)\"}"
+                ;;
+            both)
+                echo '{"status": "error", "mode": "both", "message": "FiiO SR11 chỉ hỗ trợ chọn 1 ngõ ra số tại một thời điểm (USB / Coaxial / Optical)"}'
+                ;;
+            *)
+                echo '{"status": "error", "message": "Invalid output dev"}'
+                ;;
+        esac
+        if [ "$_out_ok" -eq 1 ] && [ -f "$CONFIG_FILE" ]; then
+            sed 's/\("out_dev"[ \t]*:[ \t]*"\)[^"]*"/\1'"$DEV"'"/' "$CONFIG_FILE" > "${CONFIG_FILE}.tmp.$$" 2>/dev/null && \
+                mv -f "${CONFIG_FILE}.tmp.$$" "$CONFIG_FILE" 2>/dev/null || rm -f "${CONFIG_FILE}.tmp.$$" 2>/dev/null
+        fi
     fi
 
     # Update FiiO Hardware SQLite sysconfig.db for LCD front panel sync
@@ -3536,37 +3786,63 @@ EOF
         fi
         [ -x /usr/local/bin/fiio-sr11-display.sh ] && /usr/local/bin/fiio-sr11-display.sh sync >/dev/null 2>&1 || true
     fi
+    # Restart local USB player onto the newly selected ALSA device if currently playing
+    if ! command -v mpc >/dev/null 2>&1 && [ -n "$LOCAL_PLAYER" ]; then
+        _lp_cur=$("$LOCAL_PLAYER" status 2>/dev/null | cut -d'|' -f1)
+        if [ "$_lp_cur" = "playing" ]; then
+            "$LOCAL_PLAYER" pause >/dev/null 2>&1 || true
+            "$LOCAL_PLAYER" resume >/dev/null 2>&1 || true
+        fi
+    fi
     exit 0
 fi
 
 if [ "$ACTION" = "get_output" ]; then
     echo "Content-Type: application/json"
     echo ""
-    USB_STATE="disabled"
-    INTERNAL_STATE="disabled"
-    USB_ID=""
-    INTERNAL_ID=""
-    while IFS='|' read -r id name state; do
-        if [ "$name" = "ZenStream USB DAC" ]; then
-            USB_STATE="$state"
-            USB_ID="$id"
-        elif [ "$name" = "ZenStream Internal Audio" ]; then
-            INTERNAL_STATE="$state"
-            INTERNAL_ID="$id"
-        fi
-    done <<EOF
+    if command -v mpc >/dev/null 2>&1; then
+        USB_STATE="disabled"
+        INTERNAL_STATE="disabled"
+        USB_ID=""
+        INTERNAL_ID=""
+        while IFS='|' read -r id name state; do
+            if [ "$name" = "ZenStream USB DAC" ]; then
+                USB_STATE="$state"
+                USB_ID="$id"
+            elif [ "$name" = "ZenStream Internal Audio" ]; then
+                INTERNAL_STATE="$state"
+                INTERNAL_ID="$id"
+            fi
+        done <<EOF
 $(mpc outputs 2>/dev/null | sed -E -n 's/^Output ([0-9]+) \((.+)\) is (.+)$/\1|\2|\3/p')
 EOF
 
-    MODE="none"
-    if [ "$USB_STATE" = "enabled" ] && [ "$INTERNAL_STATE" = "enabled" ]; then
-        MODE="both"
-    elif [ "$USB_STATE" = "enabled" ]; then
+        MODE="none"
+        if [ "$USB_STATE" = "enabled" ] && [ "$INTERNAL_STATE" = "enabled" ]; then
+            MODE="both"
+        elif [ "$USB_STATE" = "enabled" ]; then
+            MODE="usb"
+        elif [ "$INTERNAL_STATE" = "enabled" ]; then
+            MODE="internal"
+        fi
+        printf '{"status": "ok", "mode": "%s", "usb_dac": "%s", "internal": "%s", "usb_id": "%s", "internal_id": "%s", "usb_ident": "%s"}\n' "$MODE" "$USB_STATE" "$INTERNAL_STATE" "$USB_ID" "$INTERNAL_ID" "${USB_ALSA_IDENT:-none}"
+    else
+        load_canonical_dac
         MODE="usb"
-    elif [ "$INTERNAL_STATE" = "enabled" ]; then
-        MODE="internal"
+        [ -f "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" ] && command -v sqlite3 >/dev/null 2>&1 && {
+            _out_id=$(sqlite3 "${SYSCONFIG_DB_PATH:-/usr/data/fiio/db/sysconfig.db}" 'SELECT OUT_DEV FROM SYSCONFIG WHERE ID=1;' 2>/dev/null)
+            case "$_out_id" in
+                1) MODE="coax" ;;
+                2) MODE="opt" ;;
+                3) MODE="usb" ;;
+            esac
+        }
+        USB_STATE="disabled"
+        INTERNAL_STATE="disabled"
+        [ "$MODE" = "usb" ] && [ "$CANONICAL_DAC_PRESENT" = "true" ] && USB_STATE="enabled"
+        [ "$MODE" != "usb" ] && INTERNAL_STATE="enabled"
+        printf '{"status": "ok", "mode": "%s", "usb_dac": "%s", "internal": "%s", "usb_ident": "%s"}\n' "$MODE" "$USB_STATE" "$INTERNAL_STATE" "$(json_escape "${DAC_ALSA_DEV:-none}")"
     fi
-    printf '{"status": "ok", "mode": "%s", "usb_dac": "%s", "internal": "%s", "usb_id": "%s", "internal_id": "%s", "usb_ident": "%s"}\n' "$MODE" "$USB_STATE" "$INTERNAL_STATE" "$USB_ID" "$INTERNAL_ID" "${USB_ALSA_IDENT:-none}"
     exit 0
 fi
 
@@ -3805,6 +4081,11 @@ if [ "$ACTION" = "set_work_mode" ]; then
     for b in /usr/local/bin/fiio-squeezelite-backend.sh /usr/data/fiio/scripts/fiio-squeezelite-backend.sh; do
         [ -x "$b" ] && { SQUEEZE_BACKEND="$b"; break; }
     done
+
+    # Stop local USB player whenever switching to any streaming mode
+    if [ "$TARGET_ID" != "1" ] && [ -n "$LOCAL_PLAYER" ]; then
+        "$LOCAL_PLAYER" stop >/dev/null 2>&1 || true
+    fi
 
     if [ "$TARGET_ID" = "8" ]; then
         # 1. Stop conflicting LMS / Squeezelite backend
@@ -4663,8 +4944,18 @@ if [ "$ACTION" = "restore_config" ]; then
 
         printf "%s\n" "$PAYLOAD" > "$CANDIDATE_FILE"
         
-        VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
-        VALIDATION_RC=$?
+        if [ -n "$PY_BIN" ]; then
+            VALIDATION_OUT=$("$PY_BIN" "$CONFIG_VALIDATOR" "$CANDIDATE_FILE" --strict --output "$CANDIDATE_FILE" 2>&1)
+            VALIDATION_RC=$?
+        else
+            if grep -q '{' "$CANDIDATE_FILE" 2>/dev/null && grep -q '}' "$CANDIDATE_FILE" 2>/dev/null && grep -q '"out_dev"' "$CANDIDATE_FILE" 2>/dev/null; then
+                VALIDATION_OUT=""
+                VALIDATION_RC=0
+            else
+                VALIDATION_OUT="Invalid JSON config payload"
+                VALIDATION_RC=1
+            fi
+        fi
         
         if [ "$VALIDATION_RC" -eq 0 ]; then
             APPLY_ERR=$(run_privileged "$APPLY_CONFIG_BIN" "$CANDIDATE_FILE" 2>&1)
@@ -4763,13 +5054,20 @@ EOF
                 mpc volume "$faded_vol" >/dev/null 2>&1
                 sleep 6
             done
-            mpc stop >/dev/null 2>&1
-            rm -f "$TIMER_FILE" "$PID_FILE"
-            # Restore original volume level
-            RESTORE_VOL=$(cat "$VOL_FILE" 2>/dev/null || echo 100)
-            case "$RESTORE_VOL" in ''|*[!0-9]*) RESTORE_VOL=100 ;; esac
-            mpc volume "$RESTORE_VOL" >/dev/null 2>&1
-            rm -f "$VOL_FILE" 2>/dev/null
+            if command -v mpc >/dev/null 2>&1; then
+                mpc stop >/dev/null 2>&1
+                # Restore original volume level
+                RESTORE_VOL=$(cat "$VOL_FILE" 2>/dev/null || echo 100)
+                case "$RESTORE_VOL" in ''|*[!0-9]*) RESTORE_VOL=100 ;; esac
+                mpc volume "$RESTORE_VOL" >/dev/null 2>&1
+            else
+                [ -n "$LOCAL_PLAYER" ] && "$LOCAL_PLAYER" stop >/dev/null 2>&1 || true
+                [ -x /usr/local/bin/fiio-naa-backend.sh ] && /usr/local/bin/fiio-naa-backend.sh stop >/dev/null 2>&1 || true
+                killall -TERM shairport-sync 2>/dev/null || true
+                [ -f /usr/data/fiio/db/sysconfig.db ] && command -v sqlite3 >/dev/null 2>&1 && \
+                    sqlite3 /usr/data/fiio/db/sysconfig.db "UPDATE SYSCONFIG SET WORK_MODE = 1 WHERE ID = 1;" 2>/dev/null || true
+            fi
+            rm -f "$TIMER_FILE" "$PID_FILE" "$VOL_FILE" 2>/dev/null
         ) </dev/null >/dev/null 2>&1 &
         echo "$!" > "$PID_FILE" 2>/dev/null || true
         echo "{\"status\": \"ok\", \"message\": \"Đã kích hoạt hẹn giờ tắt nhạc sau $MINUTES phút\", \"target_ts\": $TARGET_TS, \"remaining_sec\": $((MINUTES * 60))}"

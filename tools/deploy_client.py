@@ -194,6 +194,8 @@ def deploy_runtime(device_ip, host_addr):
             ("/scripts/fiio-naa-backend.sh", "/usr/data/fiio/scripts/fiio-naa-backend.sh", True, "sh"),
             ("/scripts/fiio-squeezelite-backend.sh", "/usr/local/bin/fiio-squeezelite-backend.sh", True, "sh"),
             ("/scripts/fiio-squeezelite-backend.sh", "/usr/data/fiio/scripts/fiio-squeezelite-backend.sh", True, "sh"),
+            ("/scripts/fiio-local-player.sh", "/usr/local/bin/fiio-local-player.sh", True, "sh"),
+            ("/scripts/fiio-local-player.sh", "/usr/data/fiio/scripts/fiio-local-player.sh", True, "sh"),
             ("/scripts/fiio-music-indexer.py", "/usr/local/bin/fiio-music-indexer.py", True, "py"),
             ("/scripts/fiio-music-indexer.py", "/usr/data/fiio/scripts/fiio-music-indexer.py", True, "py"),
             ("/scripts/fiio-music-indexer.sh", "/usr/local/bin/fiio-music-indexer.sh", True, "sh"),

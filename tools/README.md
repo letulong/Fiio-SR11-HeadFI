@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="#english">English</a> |
-  <a href="#tiếng-việt">Tieng Viet</a> |
+  <a href="#tiếng-việt">Tiếng Việt</a> |
   <a href="#简体中文">简体中文</a>
 </p>
 
@@ -26,7 +26,7 @@
 ---
 
 <a name="tiếng-việt"></a>
-## Tieng Viet
+## Tiếng Việt
 
 ### Kiến Trúc & Tính Tương Thích Của Công Cụ SquashFS
 - **macOS (Apple Silicon arm64):**

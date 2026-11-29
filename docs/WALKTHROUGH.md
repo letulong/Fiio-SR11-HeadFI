@@ -11,8 +11,8 @@
 
 ### TRẠNG THÁI V700 (11/2026) — THAM CHIẾU NHANH
 
-- **Bản build:** V700 (29/11/2026, `build_v700_ota.py`, base stock v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `0406d4806cf6ff4466423277e2aca86d`). Golden NAA daemon: `tools/naa-sr11d-golden` md5 `3f57efc60d726b2817e3be38c6018903`.
-- **Streaming modes (đồng bộ 2 chiều Núm vặn ↔ Web UI):** NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, đơn tên **"FIIO SR11 AirPlay"** cổng `5050` nhờ `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink · Local USB · DLNA · LMS/Squeezelite wrapper (cần tự chép binary nếu dùng). Xem hướng dẫn cộng đồng chi tiết tại [HEADFI_V700_GUIDE.md](../HEADFI_V700_GUIDE.md).
+- **Bản build:** V700 (29/11/2026, `build_v700_ota.py`, base stock v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `8d4a8f49bc94504d7758b075a444a89`). Golden NAA daemon: `tools/naa-sr11d-golden` md5 `3f57efc60d726b2817e3be38c6018903`.
+- **Streaming & Local USB Playback (đồng bộ 2 chiều Núm vặn ↔ Web UI):** Local USB Player (`fiio-local-player.sh` via `ffmpeg` + `aplay` `pcm_s32le` bit-perfect, hỗ trợ phát từ Albums / Artists / Songs / USB Folder, pause/resume/next/prev/seek + cover art qua `ffmpeg` + `/tmp/covers`) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, đơn tên **"FIIO SR11 AirPlay"** cổng `5050` nhờ `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink · DLNA · LMS/Squeezelite wrapper (cần tự chép binary nếu dùng). Xem hướng dẫn cộng đồng chi tiết tại [HEADFI_V700_GUIDE.md](../HEADFI_V700_GUIDE.md).
 - **DSD native:** HQPlayer Direct SDM phát qua `DSD_U32_BE` (word rate = DSD rate / 32); DoP giữ nguyên đường PCM. Thiết bị không có DSD thì daemon từ chối rõ ràng, không "start OK" nói dối.
 - **Bảo mật:** telnet/FTP mặc định TẮT (bật qua flag `enable_debug` — xem Phần 7). Web API vẫn no-auth theo thiết kế cho LAN tin cậy.
 - **Chẩn đoán mode switch:** UI poll engine-truth tối đa 8s sau khi chuyển mode; engine không lên → báo lỗi + xem `/usr/data/fiio/log` / `naa.log`. `naa-status.json` có field `output_device` cho biết đang phát qua device nào.
@@ -75,16 +75,16 @@ Hệ sinh thái ZenStream trên FiiO SR11 tích hợp đầy đủ các dịch v
 | Mode (Web UI) | Engine | Ghi chú |
 |---|---|---|
 | `airplay` | shairport-sync 4.3.4 (AirPlay 2) | Tên receiver **"FIIO SR11 AirPlay"** — 1 entry duy nhất trên picker macOS |
-| `naa` | naa-sr11d (golden `ee9ce9f2…`) | HQPlayer NAA Exclusive, port 43210 |
-| `squeezelite` | squeezelite (LMS) | DB WORK_MODE 9, LCD hiển thị `LMS` |
-| `local` | vendor mq_player/MPD stack | USB library |
-| `bt` / `dlna` / `roon` | vendor stack | BlueTooth / DLNA / Roon Ready |
+| `naa` | naa-sr11d (golden `3f57efc6…`) | HQPlayer NAA Exclusive, port 43210 |
+| `squeezelite` | squeezelite (LMS) | DB WORK_MODE 9, LCD hiển thị `LMS` (cần tự chép binary) |
+| `local` | `fiio-local-player.sh` (`ffmpeg` + `aplay`) | Phát trực tiếp từ USB Library / Albums / Artists / USB Folder (`pcm_s32le`) |
+| `bt` / `dlna` / `roon` | vendor stack | BlueTooth / DLNA / Roon Ready (`FiiO SR11`) |
 
 1. **Apple AirPlay 2:** Chọn phát từ iPhone, iPad, Mac đến receiver **"FIIO SR11 AirPlay"**. Luồng ALAC Lossless 44.1kHz giải mã trực tiếp.
 2. **HQPlayer NAA (Signalyst):** xem Phần 6 — DSD native `DSD_U32_BE`, PCM tới 384kHz/32-bit bit-perfect.
 3. **LMS / Squeezelite:** trỏ LMS server trong LAN tới endpoint SR11; watchdog tự heal + dedup mq_player.
 4. **Spotify Connect / Roon Bridge / Bluetooth:** qua vendor stack cùng Bluetooth 5.0 stream arbitration (`N118 v2`).
-5. **Local USB Library:** cắm USB chứa nhạc, tự quét theo Album/Nghệ sĩ/Thư mục (index theo tag thật — zs_tags).
+5. **Local USB Library & Playback:** Cắm USB/HDD chứa nhạc, tự quét tag + ảnh bìa (`zs_tags` + `ffmpeg` cover `/tmp/covers`), duyệt theo **Albums / Artists / Songs / DSD & Hi-Res / USB Folder**, và bấm phát trực tiếp qua `fiio-local-player.sh` (`ffmpeg` + `aplay` `pcm_s32le` bit-perfect, hỗ trợ pause/resume `-ss`, next/prev/seek).
 
 > [!TIP]
 > **Cơ chế Phân Xử Độc Quyền (Audio Arbitration):**

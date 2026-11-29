@@ -2,7 +2,7 @@
 
 > **Ultra-Simple Goal:** Download **1 single file** (`SR11_update_v700.zip`), copy it to a USB drive, plug it into your FiiO SR11, press Confirm — **Done in ~2 minutes!** No PC tools, no web flashing, no command line required.
 
-**Quick Jump:** [English Complete Guide](#english--complete-head-fi-guide) | [Hướng dẫn Tiếng Việt](#tiếng-việt--hướng-dẫn-chi-tiết-cho-người-dùng) | [Head-Fi Forum BBCode](#head-fi-forum-post-template-bbcode)
+ **Quick Jump:** [English Complete Guide](#english--complete-head-fi-guide) | [Hướng dẫn Tiếng Việt](#tiếng-việt--hướng-dẫn-chi-tiết-cho-người-dùng) | [Head-Fi Forum BBCode](#head-fi-forum-post-template-bbcode)
 
 ---
 
@@ -25,9 +25,9 @@ Built directly on FiiO's official platform while keeping 100% compatibility with
 | **Firmware Version** | **`V700`** (Unified Release — `2026-11-29`) |
 | **USB Installer Filename** | **`SR11_update_v700.zip`** *(ready for USB plug-and-update — do NOT unzip!)* |
 | **Identical OTA Filename** | `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` *(exact same bytes & MD5)* |
-| **File Size** | `74,491,084` bytes (`71.04 MB`) |
-| **MD5** | `0406d4806cf6ff4466423277e2aca86d` |
-| **SHA-256** | `4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010` |
+| **File Size** | `74,506,447` bytes (`71.05 MB`) |
+| **MD5** | `8d4a8f49bc94504d7758b075a444a89` |
+| **SHA-256** | `c3fec7f1a673a579d4a66c86731cde8bc6ce388c2928e1d6a883df9ca15b708c` |
 | **Supported Hardware** | All **FiiO SR11** units running Stock `V630` / `V640` or earlier Custom builds |
 
 > **Why `SR11_update_v700.zip`?** FiiO SR11's built-in USB updater specifically scans for a zip ending in `v<version>.zip` (like `SR11_update_v700.zip`). Downloading **`SR11_update_v700.zip`** directly lets you copy-and-plug with zero renaming!
@@ -132,9 +132,9 @@ You can return to 100% stock FiiO firmware at any time:
 | **Phiên bản thống nhất** | **`V700`** (`2026-11-29`) |
 | **Tên file chép thẳng vào USB** | **`SR11_update_v700.zip`** *(tải về chép thẳng — KHÔNG giải nén, KHÔNG cần đổi tên)* |
 | **File gốc tương đương** | `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` *(cùng 1 nội dung & MD5)* |
-| **Dung lượng** | `74,491,084` bytes (`71.04 MB`) |
-| **MD5** | `0406d4806cf6ff4466423277e2aca86d` |
-| **SHA-256** | `4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010` |
+| **Dung lượng** | `74,506,447` bytes (`71.05 MB`) |
+| **MD5** | `8d4a8f49bc94504d7758b075a444a89` |
+| **SHA-256** | `c3fec7f1a673a579d4a66c86731cde8bc6ce388c2928e1d6a883df9ca15b708c` |
 | **Nền máy hỗ trợ** | Mọi máy **FiiO SR11** đang chạy FW gốc `V630` / `V640` hoặc bản Custom cũ hơn |
 
 Kiểm tra nhanh mã MD5 (nếu muốn chắc chắn tải không bị lỗi):
@@ -205,9 +205,9 @@ Here is the unified [B]V700 Custom Firmware[/B] for the [B]FiiO SR11[/B] (Ingeni
 [SIZE=4][B]Download & Checksum Verification (V700)[/B][/SIZE]
 [LIST]
 [*][B]Community Download Page (Firmware Only):[/B] [URL='https://github.com/letulong/Fiio-SR11-HeadFI/releases']letulong/Fiio-SR11-HeadFI Releases[/URL]
-[*][B]Filename (Ready for USB):[/B] [ICODE]SR11_update_v700.zip[/ICODE] (71.04 MB / 74,491,084 bytes)
-[*][B]MD5:[/B] [ICODE]0406d4806cf6ff4466423277e2aca86d[/ICODE]
-[*][B]SHA-256:[/B] [ICODE]4a04590dbcfb0fb400a1f593a0da65a692cb4400f60663f00b12c3cb92bc1010[/ICODE]
+[*][B]Filename (Ready for USB):[/B] [ICODE]SR11_update_v700.zip[/ICODE] (71.05 MB / 74,506,447 bytes)
+[*][B]MD5:[/B] [ICODE]8d4a8f49bc94504d7758b075a444a89[/ICODE]
+[*][B]SHA-256:[/B] [ICODE]c3fec7f1a673a579d4a66c86731cde8bc6ce388c2928e1d6a883df9ca15b708c[/ICODE]
 [/LIST]
 
 [SIZE=4][B]What V700 Brings to FiiO SR11[/B][/SIZE]

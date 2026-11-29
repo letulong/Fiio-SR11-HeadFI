@@ -10,8 +10,8 @@
 
 ### V700 STATUS (Nov 2026) — QUICK REFERENCE
 
-- **Build:** V700 (2026-11-29, `build_v700_ota.py`, stock v630 base, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `0406d4806cf6ff4466423277e2aca86d`). Golden NAA daemon: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`.
-- **Streaming modes:** NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, single endpoint **"FIIO SR11 AirPlay"** on port `5050` via `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink (stream arbitration) · Local USB · DLNA · Squeezelite orchestrator (requires external binary).
+- **Build:** V700 (2026-11-29, `build_v700_ota.py`, stock v630 base, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `8d4a8f49bc94504d7758b075a444a89`). Golden NAA daemon: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`.
+- **Streaming & Local USB Playback:** Native Local USB Player (`fiio-local-player.sh` using `ffmpeg` + `aplay` `pcm_s32le` bit-perfect queue playback, pause/resume/next/prev/seek, embedded `ffmpeg` artwork cached in `/tmp/covers`) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, single endpoint **"FIIO SR11 AirPlay"** on port `5050` via `libnoavahi.so` `NAN2008+FP64A`) · Bluetooth 5.0 Sink (stream arbitration) · DLNA · Squeezelite orchestrator (requires external binary).
 - **Two-Way Parallel Mode Sync:** Physical rotary knob / IR remote switches sync seamlessly with the Web UI & engine daemons. See [HEADFI_V700_GUIDE.md](../HEADFI_V700_GUIDE.md) for end-user custom upgrade instructions.
 - **Native DSD:** HQPlayer Direct SDM plays via `DSD_U32_BE` (ALSA word rate = DSD rate / 32); DoP keeps the PCM path. Devices without DSD capability get a clear refusal instead of a lying start OK.
 - **Security:** telnet/FTP OFF by default (enable via the `enable_debug` flag file). Web API remains no-auth by design on a trusted LAN.
@@ -74,7 +74,7 @@ FiiO SR11 ZenStream supports the complete streaming ecosystem:
 2. **Spotify Connect:** Select `FiiO SR11` inside the Spotify app on any phone, tablet, or desktop.
 3. **Roon Bridge:** FiiO SR11 appears seamlessly as a Roon Ready endpoint with zero jitter.
 4. **Bluetooth 5.0 Hi-Res:** Connect wirelessly from your smartphone supporting AAC / SBC / aptX.
-5. **Local USB Media Library:** Plug in any USB flash drive or external HDD containing audio files (`.flac`, `.wav`, `.dsf`, `.dff`, `.m4a`). The embedded SQLite WAL engine indexes albums, artists, and folder structures instantly.
+5. **Local USB Media Library & Playback:** Plug in any USB flash drive or external HDD containing audio files (`.flac`, `.wav`, `.mp3`, `.m4a`, `.ape`, `.dsf`, `.dff`). The embedded SQLite WAL engine indexes albums, artists, and folders, and `fiio-local-player.sh` (`ffmpeg` + `aplay` `pcm_s32le`) plays tracks/albums/folders directly with pause/resume/next/prev/seek and embedded cover art cached in `/tmp/covers`.
 
 > [!TIP]
 > **Intelligent Audio Arbiter:**

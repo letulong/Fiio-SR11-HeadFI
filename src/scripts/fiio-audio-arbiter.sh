@@ -74,7 +74,13 @@ write_status() {
     format=$(json_escape "$3")
     source=$(json_escape "$4")
     
-    # Gracefully pause local MPD if currently playing to release ALSA DAC
+    # Gracefully stop local player or pause MPD to release ALSA DAC
+    for _lp in /usr/local/bin/fiio-local-player.sh /usr/data/fiio/scripts/fiio-local-player.sh; do
+        if [ -x "$_lp" ]; then
+            "$_lp" pause >/dev/null 2>&1 || true
+            break
+        fi
+    done
     if mpc status 2>/dev/null | grep -q "\[playing\]"; then
         echo "playing" > "$STATE_BACKUP"
         mpc pause >/dev/null 2>&1 || true

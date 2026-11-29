@@ -707,22 +707,28 @@ let browsePath=null, browseData=null;
 async function goBrowse(path){
   browsePath=path;
   browseData=await api('browse', path?{path}:{});
+  if(browseData&&browseData.status==='ok'&&browseData.path) browsePath=browseData.path;
   render();
 }
 function vBrowse(){
   const d=browseData;
-  let h=`<div class="ph"><div><h2>${t('usb')}</h2><div class="sub">${esc(browsePath||'/')}</div></div>
-  <div class="hact">${browsePath?`<button class="chip" onclick="goBrowse(null)">↰ ${t('usb')}</button>`:''}</div></div>`;
+  const curPath=(d&&d.status==='ok'&&d.path)?d.path:(browsePath||'');
+  const mRoot=curPath.match(/^(\/media\/[^/]+|\/tmp\/udisk\d+|\/var\/lib\/mpd\/music)/);
+  const rootPath=mRoot?mRoot[1]:curPath;
+  const relPath=mRoot?(curPath.slice(rootPath.length)||'/'):(curPath||'/');
+  let h=`<div class="ph"><div><h2>${t('usb')}</h2><div class="sub">${esc(relPath)}</div></div>
+  <div class="hact">${relPath!=='/'?`<button class="chip" onclick="goBrowse(null)">↰ ${t('usb')}</button>`:''}</div></div>`;
   if(!d){ h+=`<div class="rows">${emptyRow('disc','…','')}</div>`; return h; }
   if(d.status!=='ok'){ h+=`<div style="text-align:center;padding:34px;opacity:.75">${ic('hdd',36)}<div style="margin:10px 0;font-size:13px">${esc(d.message||'API error')}</div><button class="chip" onclick="goBrowse(browsePath)">↻</button></div>`; return h; }
-  const parts=(browsePath||'').split('/').filter(Boolean);
-  let acc='', crumbs=`<button class="chip" onclick="goBrowse(null)">${t('usb')}</button>`;
+  const parts=relPath.split('/').filter(Boolean);
+  let acc=rootPath, crumbs=`<button class="chip" onclick="goBrowse(null)">${t('usb')}</button>`;
   for(const pt of parts){ acc+='/'+pt; const p2=acc; crumbs+=` <span style="opacity:.4">/</span> <button class="chip" data-path="${encodeURIComponent(p2)}" onclick="goBrowse(decodeURIComponent(this.dataset.path))">${esc(pt)}</button>`; }
   h+=`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${crumbs}</div>`;
   const folders=d.folders||[], tracks=d.tracks||[];
+  const basePath=curPath.replace(/\/+$/,'');
   let inner='';
   if(folders.length) inner+=`<div class="grid" style="margin-bottom:12px">`+folders.map(f=>`
-    <div class="card" data-path="${encodeURIComponent((browsePath||'')+'/'+f.name)}" onclick="goBrowse(decodeURIComponent(this.dataset.path))">
+    <div class="card" data-path="${encodeURIComponent(basePath+'/'+f.name)}" onclick="goBrowse(decodeURIComponent(this.dataset.path))">
       <div class="cv">${ic("folder",40)}</div>
       <div class="cb"><div class="ct">${esc(f.name)}</div></div>
     </div>`).join('')+`</div>`;
@@ -949,10 +955,10 @@ function renderNP(){
 }
 
 /* ================= actions ================= */
-async function ctrl(c){ await api('play_control',{cmd:c},true); setTimeout(refreshPlayer,400); }
-async function playTrack(id,path){ await api('play_track',{id},true); setTimeout(refreshPlayer,500); toast(t('playing')+'…'); }
-async function playAlbum(a){ await api('play_album',{album:a},true); toast(t('playingAll')); }
-async function playArtist(a){ await api('play_artist',{artist:a},true); toast(t('playingAll')); }
+async function ctrl(c){ const r=await api('play_control',{cmd:c},true); if(r&&r.status==='error') toast(r.message||t('optFailed'),'err'); else setTimeout(refreshPlayer,400); }
+async function playTrack(id,path){ const p={}; if(id) p.id=id; if(path) p.path=path; const r=await api('play_track',p,true); if(r&&r.status==='ok'){ setTimeout(refreshPlayer,500); toast(t('playing')+'…'); } else toast((r&&r.message)||t('optFailed'),'err'); }
+async function playAlbum(a){ const r=await api('play_album',{album:a},true); if(r&&r.status==='ok') toast(t('playingAll')); else toast((r&&r.message)||t('optFailed'),'err'); }
+async function playArtist(a){ const r=await api('play_artist',{artist:a},true); if(r&&r.status==='ok') toast(t('playingAll')); else toast((r&&r.message)||t('optFailed'),'err'); }
 async function switchMode(m){
   toast(t('switching'));
   const r = await api('set_work_mode',{mode:m},true);
@@ -1003,7 +1009,7 @@ async function doReboot(){ if(confirm(t('confirmReboot'))){ await api('reboot',{
 async function doOff(){ if(confirm(t('confirmOff'))){ await api('poweroff',{},true); toast(t('poweringOff')); } }
 async function sleepSet(m){ const r=await api('sleep_timer',{cmd:'set',min:m},true); toast(t('timerSet')+`: ${m}m`); }
 async function sleepCancel(){ await api('sleep_timer',{cmd:'cancel'},true); toast(t('timerCancel')); }
-async function eject(){ const r=await api('eject_usb',{},true); toast(r.status==='ok'?t('ejected'):r.status); }
+async function eject(){ const r=await api('eject_usb',{},true); toast(r.status==='ok'?t('ejected'):(r.message||r.status),r.status==='ok'?'':'err'); }
 async function rescan(){
   const r = await api('rescan_library',{},true);
   if(r.status!=='ok'){ toast(r.message||'✕ '+t('optFailed'),'err'); return; }

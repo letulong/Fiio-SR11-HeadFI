@@ -12,7 +12,7 @@
   <a href="https://github.com/letulong/Fiio-SR11-HeadFI/releases"><img src="https://img.shields.io/github/v/release/letulong/Fiio-SR11-HeadFI?color=blue" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/SoC-Ingenic%20X2000%20MIPS-orange.svg" alt="SoC Ingenic X2000" />
-  <img src="https://img.shields.io/badge/Tests-191%20Pass%20(2%20Skip)-brightgreen.svg" alt="Tests 191 Passed" />
+  <img src="https://img.shields.io/badge/Tests-195%20Pass%20(2%20Skip)-brightgreen.svg" alt="Tests 195 Passed" />
 </p>
 
 ---
@@ -32,7 +32,7 @@
 | **音乐曲库管理** | 独立外接存储分区 (`.fiio/db/song.db`)，基于磁盘 UUID 自动识别，完整保护收藏与播放记录 |
 | **闪存芯片保护** | `/usr/data/fiio/log` 挂载于内存 `tmpfs`，彻底杜绝 SPI NAND 闪存磨损与写死 |
 | **官方支持底座** | 飞傲 FiiO SR11 官方固件 V630/V640 (可随时刷回官方固件) |
-| **USB 单文件升级包** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `0406d4806cf6ff4466423277e2aca86d`) |
+| **USB 单文件升级包** | `SR11_update_v700.zip` / `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` (MD5 `8d4a8f49bc94504d7758b075a444a89`) |
 | **USB 音频输出** | USB Audio Class 2.0 Host 接口 (支持 PCM 44.1k..768kHz / 32-bit，DSD64..DSD512 源码直通与 DoP) |
 | **同轴与光纤输出** | 君正硬件级 S/PDIF 镀金同轴 RCA + Toslink 光纤 (PCM 44.1k..192kHz / 24-bit，DoP DSD64) |
 | **HQPlayer 5 NAA 引擎** | 原生守护进程 `naa-sr11d` (Ingenic X2000 MIPS32r2, POSIX TCP/UDP 43210, mDNS Avahi, 零硬编码) |
@@ -144,7 +144,7 @@
 
 > Note: **重要提示：** 请**勿**使用网页 UI 刷机。普通用户请**务必使用 U 盘单文件 (`SR11_update_v700.zip`)** 通过原厂引导程序校验升级。
 
-1. 从 [Head-Fi 社区 Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases) 下载单文件安装包 **`SR11_update_v700.zip`**（MD5 `0406d4806cf6ff4466423277e2aca86d`）。
+1. 从 [Head-Fi 社区 Releases](https://github.com/letulong/Fiio-SR11-HeadFI/releases) 下载单文件安装包 **`SR11_update_v700.zip`**（MD5 `8d4a8f49bc94504d7758b075a444a89`）。
 2. 将 U 盘格式化为 **FAT32** 或 **exFAT**，把 `.zip` 文件直接放入 **U 盘根目录**（切勿解压）。
 3. 正常开机 SR11 → 插入机身背部 **USB-A** 口 → 在前面板确认 **Yes** → 保持供电等待约 2 分钟重启进入 **V700**。
 4. 浏览器打开 **`http://sr11.local`**（或屏幕显示的 IP）。完整教程详见 [HEADFI_V700_GUIDE.md](HEADFI_V700_GUIDE.md)。

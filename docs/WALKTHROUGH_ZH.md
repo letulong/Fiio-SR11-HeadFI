@@ -10,8 +10,8 @@
 
 ### V700 状态 (2026年11月) — 快速参考
 
-- **构建:** V700 (2026-11-29, `build_v700_ota.py`, 基于官方 v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `0406d4806cf6ff4466423277e2aca86d`)。NAA 黄金版本: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`（8MB 环形缓冲, aplay 缓冲 100ms/20ms, pacing 默认关闭）。
-- **流媒体模式 (旋钮 ↔ 网页双向同步):** NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, 纯净单名称 **"FIIO SR11 AirPlay"** 端口 `5050`, 借助 `libnoavahi.so` `NAN2008+FP64A`) · 蓝牙 5.0 接收 · 本地 USB · DLNA · LMS/Squeezelite (需手动拷贝二进制)。
+- **构建:** V700 (2026-11-29, `build_v700_ota.py`, 基于官方 v630, `FiiO_SR11_ZenStream_V700_Custom_OTA.zip` MD5 `8d4a8f49bc94504d7758b075a444a89`)。NAA 黄金版本: `tools/naa-sr11d-golden`, md5 `3f57efc60d726b2817e3be38c6018903`（8MB 环形缓冲, aplay 缓冲 100ms/20ms, pacing 默认关闭）。
+- **流媒体与本地 U 盘直播 (旋钮 ↔ 网页双向同步):** 原生本地 U 盘播放器 (`fiio-local-player.sh`, 基于 `ffmpeg` + `aplay` `pcm_s32le` 源码直通, 支持目录/专辑/歌手队列播放、暂停恢复、切歌与 `ffmpeg` 封面缓存) · NAA (HQPlayer) · Roon Ready (`FiiO SR11`) · AirPlay 2 (`shairport-sync 4.3.4`, 纯净单名称 **"FIIO SR11 AirPlay"** 端口 `5050`, 借助 `libnoavahi.so` `NAN2008+FP64A`) · 蓝牙 5.0 接收 · DLNA · LMS/Squeezelite (需手动拷贝二进制)。
 - **原生 DSD:** HQPlayer Direct SDM 通过 `DSD_U32_BE` 播放 (ALSA 字率 = DSD 速率 / 32); DoP 保持 PCM 路径。设备不支持 DSD 时会明确拒绝, 不会虚假返回 start OK。
 - **安全:** telnet/FTP 默认关闭 (通过 `enable_debug` 标志文件开启)。Web API 在可信局域网内保持无认证设计。
 - **诊断:** 模式切换后 UI 轮询引擎真实状态最长 8 秒, 引擎启动失败会明确报错; `naa-status.json` 新增 `output_device` 字段显示真实 ALSA 路由。

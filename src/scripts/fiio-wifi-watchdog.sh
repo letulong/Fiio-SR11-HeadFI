@@ -1140,6 +1140,11 @@ sync_knob_mode() {
         if [ "$_km_target" != "squeezelite" ] && [ -n "$_km_sq" ] && pidof squeezelite >/dev/null 2>&1; then
             "$_km_sq" stop >/dev/null 2>&1 || true
         fi
+        if [ "$_km_target" != "local" ]; then
+            for _lp in /usr/local/bin/fiio-local-player.sh /usr/data/fiio/scripts/fiio-local-player.sh; do
+                [ -x "$_lp" ] && { "$_lp" stop >/dev/null 2>&1 || true; break; }
+            done
+        fi
         if [ "$_km_target" != "airplay" ] && [ "$_km_ap_active" -eq 0 ]; then
             if [ -f "$_km_stream_file" ]; then
                 echo '{"active": false}' > "$_km_stream_file" 2>/dev/null || true
@@ -1374,7 +1379,7 @@ init_zenstream_system() {
     #    (2026-11-15 audit: arbiter/backends/dac-detect added — they were
     #    missing from this list, so live updates never reached /usr/local/bin)
     mkdir -p /usr/local/bin 2>/dev/null
-    for script in fiio-usb-mount.sh fiio-music-indexer.sh fiio-music-indexer.py fiio-apply-config.sh fiio-platform.sh fiio-config-validator.py fiio-sr11-display.sh fiio-wifi-watchdog.sh wifi-scan.sh fiio-system-tune.sh fiio-migrate-legacy.sh fiio-audio-arbiter.sh fiio-naa-backend.sh fiio-squeezelite-backend.sh fiio-dac-detect.sh airplay-detect-dac.sh; do
+    for script in fiio-usb-mount.sh fiio-music-indexer.sh fiio-music-indexer.py fiio-apply-config.sh fiio-platform.sh fiio-config-validator.py fiio-sr11-display.sh fiio-wifi-watchdog.sh wifi-scan.sh fiio-system-tune.sh fiio-migrate-legacy.sh fiio-audio-arbiter.sh fiio-naa-backend.sh fiio-squeezelite-backend.sh fiio-local-player.sh fiio-dac-detect.sh airplay-detect-dac.sh; do
         if [ -f "/usr/data/fiio/scripts/$script" ]; then
             [ ! -e "/usr/local/bin/$script" ] && touch "/usr/local/bin/$script" 2>/dev/null && chmod 755 "/usr/local/bin/$script" 2>/dev/null
             if ! grep -F -qs "/usr/data/fiio/scripts/$script" /proc/mounts 2>/dev/null; then
